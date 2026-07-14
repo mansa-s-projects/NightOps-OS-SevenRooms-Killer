@@ -21,7 +21,7 @@ export default function MFASetupPage() {
     async function initMfa() {
       // Un-enroll any unverified factors first to avoid conflicts
       const { data: listData } = await supabase.auth.mfa.listFactors();
-      const unverified = listData?.factors?.filter(f => f.status === 'unverified') || [];
+      const unverified = (listData?.all ?? []).filter((f) => f.status === 'unverified');
       for (const factor of unverified) {
         await supabase.auth.mfa.unenroll({ factorId: factor.id });
       }

@@ -66,7 +66,7 @@ function generateSignature(payload: string, secret: string): string {
   // For environments without crypto module, use simpler fallback
   // In production with Node.js, require above should work
   // In browser, use Web Crypto API (async)
-  if (typeof globalThis !== "undefined" && globalThis.btoa) {
+  if (typeof globalThis !== "undefined" && typeof globalThis.btoa === "function") {
     // Simplified fallback using base64 - not secure for production
     // but provides basic encoding
     return Buffer.from(payload + secret).toString("hex").substring(0, 64);
@@ -292,7 +292,7 @@ export class GenericWebhookAdapter implements IGenericWebhookAdapter {
     // Extract signature from headers (case-insensitive)
     const signatureHeader = this.findHeaderValue(
       headers,
-      this.config.signatureHeader
+      this.config.signatureHeader ?? ""
     );
 
     if (!signatureHeader) {

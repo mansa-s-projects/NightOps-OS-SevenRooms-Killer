@@ -23,7 +23,7 @@ export default function MFAVerifyPage() {
       return;
     }
     
-    const totpFactor = factors.find(f => f.factor_type === 'totp' && f.status === 'verified');
+    const totpFactor = factors.all.find(f => f.factor_type === 'totp' && f.status === 'verified');
     if (!totpFactor) {
       setError("No verified TOTP factor found");
       return;

@@ -1,14 +1,15 @@
-import { createServerClient, serializeCookieHeader, parseCookieHeader } from "@supabase/ssr";
+import { createServerClient, parseCookieHeader } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * Middleware to protect authenticated routes and maintain Supabase session.
+ * Proxy (formerly middleware) to protect authenticated routes and maintain the
+ * Supabase session. Renamed to `proxy.ts` per Next.js 16.
  *
  * DISABLE_AUTH_GATE env var (local dev only): set to "true" to bypass route protection.
  * This allows browsing the app without authentication during development.
  * MUST NEVER be set in production.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request: {
       headers: request.headers,
@@ -21,7 +22,10 @@ export async function middleware(request: NextRequest) {
     {
       cookies: {
         getAll() {
-          return parseCookieHeader(request.headers.get("cookie") ?? "");
+          return parseCookieHeader(request.headers.get("cookie") ?? "").map((c) => ({
+            name: c.name,
+            value: c.value ?? "",
+          }));
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => {

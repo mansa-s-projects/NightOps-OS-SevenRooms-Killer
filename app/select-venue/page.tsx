@@ -47,14 +47,11 @@ export default async function SelectVenuePage() {
         {/* Header */}
         <div className="text-center mb-12">
           <div className="flex justify-center mb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={GROUP_BRAND.markLogo}
               alt={GROUP_BRAND.shortName}
               className="h-12 w-12"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.style.display = "none";
-              }}
             />
           </div>
           <h1 className="text-3xl font-bold mb-2">Select a Venue</h1>

@@ -1,6 +1,6 @@
 import type { VenueKey } from "@/lib/types";
 
-export type TableStatus = "available" | "held" | "reserved" | "arrived" | "seated" | "open" | "service_requested" | "cleaning_required" | "maintenance" | "closed" | "blocked";
+export type TableStatusValue = "available" | "held" | "reserved" | "arrived" | "seated" | "open" | "service_requested" | "cleaning_required" | "maintenance" | "closed" | "blocked";
 
 export interface Table {
   id: string;
@@ -28,10 +28,10 @@ export interface Table {
   archivedAt?: string;
 }
 
-export interface TableStatus {
+export interface TableStatusRecord {
   tableId: string;
   venueId: VenueKey;
-  status: TableStatus;
+  status: TableStatusValue;
   reservationId?: string;
   guestName?: string;
   partySize?: number;
@@ -47,7 +47,7 @@ export interface TableStatus {
 }
 
 export interface StatusHistoryEntry {
-  status: TableStatus;
+  status: TableStatusValue;
   timestamp: string;
   reason?: string;
   changedBy: string;
@@ -62,7 +62,7 @@ const demoTables: Record<VenueKey, Table[]> = {
   tape: [],
 };
 
-const tableStatuses: Record<VenueKey, TableStatus[]> = {
+const tableStatuses: Record<VenueKey, TableStatusRecord[]> = {
   group: [],
   ora: [],
   avenue: [],
@@ -167,12 +167,12 @@ export class TableRepository {
     return tables.find((t) => t.id === id) || null;
   }
 
-  static async getStatus(tableId: string, venue: VenueKey): Promise<TableStatus | null> {
+  static async getStatus(tableId: string, venue: VenueKey): Promise<TableStatusRecord | null> {
     initializeDemoTables();
     return tableStatuses[venue]?.find((s) => s.tableId === tableId) || null;
   }
 
-  static async updateStatus(tableId: string, venue: VenueKey, status: TableStatus, reason?: string, changedBy: string = "user"): Promise<TableStatus> {
+  static async updateStatus(tableId: string, venue: VenueKey, status: TableStatusValue, reason?: string, changedBy: string = "user"): Promise<TableStatusRecord> {
     initializeDemoTables();
     const statusRecord = tableStatuses[venue]?.find((s) => s.tableId === tableId);
     if (!statusRecord) throw new Error("Table status not found");

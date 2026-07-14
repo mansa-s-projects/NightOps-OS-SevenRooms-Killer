@@ -91,9 +91,9 @@ async function LoginForm({
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Record<string, string | undefined>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { venue, redirect: redirectTo, error } = searchParams;
+  const { venue, redirect: redirectTo, error } = await searchParams;
 
   const venueBrand = getVenueBrand(venue);
 
@@ -107,15 +107,11 @@ export default async function LoginPage({
         <div className="text-center space-y-3">
           {/* W&W Logo or Mark */}
           <div className="flex justify-center mb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={GROUP_BRAND.markLogo}
               alt={GROUP_BRAND.shortName}
               className="h-16 w-16"
-              onError={(e) => {
-                // Fallback: text initials
-                const target = e.target as HTMLImageElement;
-                target.style.display = "none";
-              }}
             />
           </div>
 

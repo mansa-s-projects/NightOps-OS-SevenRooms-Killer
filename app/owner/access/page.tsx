@@ -338,7 +338,7 @@ export default function AccessControlPage() {
             subtitle="Configure role-based access control and permissions"
             compact={false}
             striped={true}
-            renderCell={(row: RoleRow, column) => {
+            renderCell={(row, column) => {
               if (column.key === "usersCount") {
                 return <span className="users-badge">{row.usersCount}</span>;
               }
@@ -378,7 +378,7 @@ export default function AccessControlPage() {
               }
               return row[column.key] ?? "—";
             }}
-            onRowClick={(row: RoleRow) => setSelectedRole(row.roleKey)}
+            onRowClick={(row) => setSelectedRole(row.roleKey)}
           />
         </section>
 

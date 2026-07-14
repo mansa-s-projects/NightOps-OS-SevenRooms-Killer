@@ -26,6 +26,11 @@ export async function GET(req: Request) {
 
     if (error) {
       console.error("Supabase error:", error);
+      // The alerts table may not be provisioned yet (PGRST205). Degrade
+      // gracefully so the dashboard renders instead of returning a 500.
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return apiResponse({ success: true, alerts: [], count: 0, degraded: true });
+      }
       return apiError("Failed to fetch alerts", 500);
     }
 

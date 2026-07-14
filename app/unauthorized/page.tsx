@@ -5,9 +5,9 @@ import { GROUP_BRAND } from "@/lib/config/brand";
 export default async function UnauthorizedPage({
   searchParams,
 }: {
-  searchParams: Record<string, string | undefined>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { reason } = searchParams;
+  const { reason } = await searchParams;
   const supabase = await createClient();
 
   // Sign out the user
@@ -42,14 +42,11 @@ export default async function UnauthorizedPage({
         {/* Logo */}
         <div className="text-center space-y-3">
           <div className="flex justify-center mb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={GROUP_BRAND.markLogo}
               alt={GROUP_BRAND.shortName}
               className="h-16 w-16"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.style.display = "none";
-              }}
             />
           </div>
           <h1 className="text-2xl font-bold">{GROUP_BRAND.shortName}</h1>

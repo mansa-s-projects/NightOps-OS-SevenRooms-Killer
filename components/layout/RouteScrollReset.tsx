@@ -10,7 +10,7 @@ interface RouteScrollResetProps {
 export function RouteScrollReset({ containerId = "page-scroll-container" }: RouteScrollResetProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const prevPathnameRef = useRef<string>();
+  const prevPathnameRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     // Only scroll if pathname changed (not just search params changing for filtering)

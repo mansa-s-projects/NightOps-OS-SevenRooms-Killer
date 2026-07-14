@@ -10,8 +10,8 @@ import { floorNavChildren } from "./FloorSubNav";
 import type { NavChild } from "./types";
 
 interface CommandSidebarProps {
-  venue: VenueKey;
-  onVenueChange: (venue: VenueKey) => void;
+  venue: string;
+  onVenueChange: (venue: string) => void;
   active: string;
   onNavChange: (nav: string) => void;
 }

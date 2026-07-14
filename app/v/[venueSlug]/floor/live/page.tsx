@@ -6,7 +6,7 @@ import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { FloorRepository } from "@/lib/repositories/floor";
-import { TableRepository, type TableStatus as TableStatusType } from "@/lib/repositories/table";
+import { TableRepository, type TableStatusRecord as TableStatusType } from "@/lib/repositories/table";
 import type { VenueKey } from "@/lib/types";
 
 const TABLE_STATUS_COLORS: Record<string, { bg: string; border: string; text: string }> = {
@@ -146,7 +146,7 @@ export default function LiveFloorPage() {
               }}
             >
               {/* Zones background */}
-              {zones.map((zone) => (
+              {zones.map((zone: any) => (
                 <div
                   key={zone.id}
                   className="absolute border-2 border-dashed opacity-30 pointer-events-none"
@@ -163,7 +163,7 @@ export default function LiveFloorPage() {
               ))}
 
               {/* Render Tables */}
-              {tables.map((table) => {
+              {tables.map((table: any) => {
                 const tableStatus = tableStatuses[table.id];
                 const status = tableStatus?.status || "available";
                 const colors = TABLE_STATUS_COLORS[status];
@@ -209,7 +209,7 @@ export default function LiveFloorPage() {
           {selectedTableId && (
             <div className="w-80 bg-[#1a1a1a] border-l border-[#333] flex flex-col shadow-2xl overflow-hidden">
               {(() => {
-                const selectedTable = tables.find((t) => t.id === selectedTableId);
+                const selectedTable = tables.find((t: any) => t.id === selectedTableId);
                 const tableStatus = tableStatuses[selectedTableId];
                 const colors = TABLE_STATUS_COLORS[tableStatus?.status || "available"];
 

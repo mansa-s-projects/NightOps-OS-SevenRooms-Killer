@@ -326,7 +326,6 @@ export default function SchedulePage() {
                                 display: "flex",
                                 justifyContent: "space-between",
                                 alignItems: "center",
-                                group: "hover",
                               }}
                             >
                               <div>{shift.staffName.split(" ")[0]}</div>

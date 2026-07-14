@@ -9,13 +9,15 @@ export default async function VenueLayout({
   params,
 }: {
   children: React.ReactNode;
-  params: { venueSlug: string };
+  params: Promise<{ venueSlug: string }>;
 }) {
+  const { venueSlug } = await params;
+
   // Guard: require authentication
   await requireUser();
 
   // Guard: require venue membership
-  await requireVenueMembership(params.venueSlug);
+  await requireVenueMembership(venueSlug);
 
   return children;
 }

@@ -121,7 +121,7 @@ export default function PromotersPage() {
           <div className="metric-grid">
             <CommandMetric
               label="GUEST LIST SUBMISSIONS"
-              value={metrics.guestListSubmissions}
+              value={String(metrics.guestListSubmissions)}
               subtitle={`${metrics.arrived} arrived`}
               trend="up"
             />

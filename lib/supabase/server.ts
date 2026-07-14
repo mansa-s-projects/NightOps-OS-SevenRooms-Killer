@@ -18,7 +18,10 @@ export async function createClient() {
     {
       cookies: {
         getAll() {
-          return parseCookieHeader(cookieStore.toString());
+          return parseCookieHeader(cookieStore.toString()).map((c) => ({
+            name: c.name,
+            value: c.value ?? "",
+          }));
         },
         setAll(cookiesToSet) {
           try {

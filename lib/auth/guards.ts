@@ -232,8 +232,8 @@ export async function resolvePostLoginDestination(userId: string): Promise<strin
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    if (session && session.aal === "aal1") {
-      return "/auth/verify-mfa";
+    if (session && (session as { aal?: string }).aal === "aal1") {
+      return "/auth/mfa/verify";
     }
   }
 
@@ -271,7 +271,8 @@ export async function resolvePostLoginDestination(userId: string): Promise<strin
   }
 
   if (activeVenues.length === 1) {
-    const venueSlug = activeVenues[0].venues.slug;
+    const venue = activeVenues[0].venues as unknown as { slug: string } | { slug: string }[];
+    const venueSlug = Array.isArray(venue) ? venue[0]?.slug : venue?.slug;
     return `/v/${venueSlug}/command`;
   }
 

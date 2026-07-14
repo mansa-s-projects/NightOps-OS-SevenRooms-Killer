@@ -89,7 +89,7 @@ export default function OwnerPage() {
     <main className="app-shell" style={{ "--accent": current.accent } as React.CSSProperties}>
       <CommandSidebar
         venue={venue}
-        onVenueChange={setVenue}
+        onVenueChange={(v) => setVenue(v as VenueKey)}
         active={active}
         onNavChange={setActive}
       />
