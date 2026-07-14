@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 const TAG_COLORS: Record<string, string> = {
@@ -91,8 +92,8 @@ export default function GuestDirectoryPage() {
       <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push("/v/" + v + "/guests")} active={active} onNavChange={(n) => setActive(n)} />
       <section className="workspace">
         <CommandHeader title="Guest Directory" subtitle="CRM & VIP MANAGEMENT" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
-        
-        <div className="page" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+
+        <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
           
           <div className="flex justify-between items-center">
             <div className="flex gap-4 items-center">
@@ -120,7 +121,7 @@ export default function GuestDirectoryPage() {
               onRowClick={handleRowClick}
             />
           </div>
-        </div>
+        </PageWrapper>
       </section>
 
       {/* Basic Create Guest Modal */}

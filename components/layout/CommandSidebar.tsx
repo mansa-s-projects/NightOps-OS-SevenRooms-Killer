@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { VenueKey } from "@/lib/types";
 import { ExpandableNavGroup } from "./ExpandableNavGroup";
 import { staffNavChildren } from "./StaffSubNav";
+import { floorNavChildren } from "./FloorSubNav";
 import type { NavChild } from "./types";
 
 interface CommandSidebarProps {
@@ -29,7 +30,15 @@ const mainNav: NavItem[] = [
   { id: "command", label: "Command", icon: "⌁", href: "/v/[venueSlug]/command" },
   { id: "calendar", label: "Calendar", icon: "□", href: "/v/[venueSlug]/calendar" },
   { id: "reservations", label: "Reservations", icon: "◇", href: "/v/[venueSlug]/reservations" },
-  { id: "floor", label: "Floor & Tables", icon: "▦", href: "/v/[venueSlug]/floor" },
+  {
+    id: "floor",
+    label: "Floor & Tables",
+    icon: "▦",
+    children: floorNavChildren.map((child) => ({
+      ...child,
+      href: child.href.replace("[venueSlug]", "[venueSlug]"),
+    })),
+  },
   { id: "guests", label: "Guest Intelligence", icon: "◉", href: "/v/[venueSlug]/guests" },
   {
     id: "staff",
@@ -136,128 +145,11 @@ export function CommandSidebar({
       </div>
 
       <style jsx>{`
-        .sidebar {
-          display: flex;
-          flex-direction: column;
-          height: 100vh;
-          background: #0a0a0a;
-          border-right: 1px solid #2a2a2a;
-          width: 240px;
-          overflow-y: auto;
-          position: sticky;
-          top: 0;
-          z-index: 40;
-        }
-
-        .brand {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 16px;
-          border-bottom: 1px solid #2a2a2a;
-        }
-
-        .brand-mark {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          background: #d4a94d;
-          color: #0a0a0a;
-          border-radius: 4px;
-          font-weight: 700;
-          font-size: 16px;
-        }
-
-        .brand div {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-
-        .brand b {
-          font-size: 12px;
-          font-weight: 700;
-          letter-spacing: 0.5px;
-          color: #fff;
-        }
-
-        .brand small {
-          font-size: 10px;
-          font-weight: 400;
-          color: #6b7280;
-          text-transform: uppercase;
-          letter-spacing: 0.3px;
-        }
-
-        .venue-picker {
-          padding: 12px 16px;
-          border-bottom: 1px solid #2a2a2a;
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-
-        .venue-picker .eyebrow {
-          font-size: 10px;
-          font-weight: 600;
-          color: #6b7280;
-          text-transform: uppercase;
-          letter-spacing: 0.3px;
-        }
-
-        .venue-picker select {
-          padding: 6px 8px;
-          background: #1a1a1a;
-          border: 1px solid #333;
-          border-radius: 4px;
-          color: #d4a94d;
-          font-size: 12px;
-          font-weight: 500;
-        }
-
-        .venue-picker select:focus {
-          outline: none;
-          border-color: #d4a94d;
-          background: #0a0a0a;
-        }
-
-        .venue-picker .live {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          color: #57c98a;
-          font-weight: 600;
-        }
-
-        .venue-picker .live i {
-          display: inline-block;
-          width: 6px;
-          height: 6px;
-          background: #57c98a;
-          border-radius: 50%;
-          animation: pulse 1.5s ease-in-out infinite;
-        }
-
-        @keyframes pulse {
-          0%,
-          100% {
-            opacity: 1;
-          }
-          50% {
-            opacity: 0.5;
-          }
-        }
-
         .main-nav {
-          flex: 1;
           display: flex;
           flex-direction: column;
           gap: 0;
           padding: 8px 0;
-          overflow-y: auto;
         }
 
         .nav-item {
@@ -313,61 +205,6 @@ export function CommandSidebar({
         .nav-item em.danger {
           background: #ef4444;
           color: #fff;
-        }
-
-        .sidebar-foot {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 12px 16px;
-          border-top: 1px solid #2a2a2a;
-          margin-top: auto;
-        }
-
-        .sidebar-foot .avatar {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          background: #d4a94d;
-          color: #0a0a0a;
-          border-radius: 4px;
-          font-weight: 700;
-          font-size: 12px;
-          flex-shrink: 0;
-        }
-
-        .sidebar-foot div {
-          flex: 1;
-        }
-
-        .sidebar-foot b {
-          display: block;
-          font-size: 12px;
-          font-weight: 600;
-          color: #fff;
-        }
-
-        .sidebar-foot small {
-          display: block;
-          font-size: 10px;
-          color: #6b7280;
-          margin-top: 2px;
-        }
-
-        .sidebar-foot button {
-          padding: 4px 8px;
-          background: transparent;
-          border: none;
-          color: #6b7280;
-          cursor: pointer;
-          font-size: 14px;
-          transition: color 0.2s;
-        }
-
-        .sidebar-foot button:hover {
-          color: #d4a94d;
         }
       `}</style>
     </aside>

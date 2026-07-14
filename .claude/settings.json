@@ -4,10 +4,16 @@
       "Bash(dir \"c:\\\\WORKSPACE\\\\ACTIVE\\\\NightOps-OS-SevenRooms-Killer\" -Recurse -Depth 2)",
       "Skill(artifact-design)",
       "Skill(artifact-design:*)",
-      "Bash(cd \"c:\\\\WORKSPACE\\\\ACTIVE\\\\NightOps-OS-SevenRooms-Killer\" && mkdir -p \"app/v/\\\\[venueSlug\\\\]/staff/attendance\" \"app/v/\\\\[venueSlug\\\\]/staff/deployment\" \"app/v/\\\\[venueSlug\\\\]/staff/tasks\" \"app/v/\\\\[venueSlug\\\\]/staff/performance\" \"app/v/\\\\[venueSlug\\\\]/staff/payroll\" \"app/v/\\\\[venueSlug\\\\]/staff/assets\" \"app/v/\\\\[venueSlug\\\\]/staff/compliance\" \"app/v/\\\\[venueSlug\\\\]/staff/time-off\" \"app/v/\\\\[venueSlug\\\\]/staff/training\" \"app/v/\\\\[venueSlug\\\\]/staff/reports\" \"app/v/\\\\[venueSlug\\\\]/staff/settings\")"
+      "Bash(cd \"c:\\\\WORKSPACE\\\\ACTIVE\\\\NightOps-OS-SevenRooms-Killer\" && mkdir -p \"app/v/\\\\[venueSlug\\\\]/staff/attendance\" \"app/v/\\\\[venueSlug\\\\]/staff/deployment\" \"app/v/\\\\[venueSlug\\\\]/staff/tasks\" \"app/v/\\\\[venueSlug\\\\]/staff/performance\" \"app/v/\\\\[venueSlug\\\\]/staff/payroll\" \"app/v/\\\\[venueSlug\\\\]/staff/assets\" \"app/v/\\\\[venueSlug\\\\]/staff/compliance\" \"app/v/\\\\[venueSlug\\\\]/staff/time-off\" \"app/v/\\\\[venueSlug\\\\]/staff/training\" \"app/v/\\\\[venueSlug\\\\]/staff/reports\" \"app/v/\\\\[venueSlug\\\\]/staff/settings\")",
+      "Bash(curl -s http://localhost:5174/v/ora/staff/team)",
+      "Bash(ls -la \"c:\\\\WORKSPACE\\\\ACTIVE\\\\NightOps-OS-SevenRooms-Killer\\\\\" | head -30)",
+      "Read(//c/WORKSPACE/ACTIVE/**)",
+      "Bash(git status *)",
+      "mcp__claude_ai_Supabase__list_projects"
     ],
     "additionalDirectories": [
-      "C:\\WORKSPACE\\ACTIVE\\NightOps-OS-SevenRooms-Killer\\app\\v\\[venueSlug\\]\\staff"
+      "C:\\WORKSPACE\\ACTIVE\\NightOps-OS-SevenRooms-Killer\\app\\v\\[venueSlug\\]\\staff",
+      "c:\\Users\\mansa\\.claude\\projects\\c--WORKSPACE-ACTIVE-NightOps-OS-SevenRooms-Killer\\memory"
     ]
   }
 }

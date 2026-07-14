@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
-import { getWorkforceStaff } from "@/lib/demo-data";
-import type { VenueKey } from "@/lib/types";
+import { PageWrapper } from "@/components/layout/PageWrapper";
+import { AddStaffModal } from "@/components/staff/AddStaffModal";
+import { StaffRepository } from "@/lib/repositories/staff";
+import type { WorkforceStaffMember, VenueKey } from "@/lib/types";
+import type { StaffCreateInput, StaffUpdateInput } from "@/lib/repositories/staff";
 
 export default function TeamDirectoryPage() {
   const params = useParams();
@@ -13,8 +16,29 @@ export default function TeamDirectoryPage() {
   const venueSlug = (params?.venueSlug as VenueKey) || "ora";
   const [query, setQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState<string | null>(null);
+  const [staff, setStaff] = useState<WorkforceStaffMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<WorkforceStaffMember | null>(null);
+  const [toast, setToast] = useState("");
 
-  const staff = getWorkforceStaff(venueSlug);
+  // Load staff data
+  useEffect(() => {
+    const loadStaff = async () => {
+      try {
+        setLoading(true);
+        const data = await StaffRepository.list(venueSlug);
+        setStaff(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load staff");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadStaff();
+  }, [venueSlug]);
 
   const filteredStaff = useMemo(() => {
     return staff.filter((s) => {
@@ -30,13 +54,105 @@ export default function TeamDirectoryPage() {
 
   const departments = [...new Set(staff.map((s) => s.department))];
 
+  const handleAddClick = () => {
+    setEditingStaff(null);
+    setIsModalOpen(true);
+  };
+
+  const handleEditClick = (member: WorkforceStaffMember) => {
+    setEditingStaff(member);
+    setIsModalOpen(true);
+  };
+
+  const handleSave = useCallback(
+    async (input: StaffCreateInput | (StaffUpdateInput & { id: string })) => {
+      try {
+        if ("id" in input && input.id) {
+          // Update
+          await StaffRepository.update(input.id, input, venueSlug);
+          setStaff((prev) =>
+            prev.map((s) =>
+              s.id === input.id ? { ...s, ...input } : s
+            )
+          );
+          setToast("Staff member updated successfully");
+        } else {
+          // Create
+          const newStaff = await StaffRepository.create(
+            input as StaffCreateInput,
+            venueSlug
+          );
+          setStaff((prev) => [...prev, newStaff]);
+          setToast("Staff member created successfully");
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to save staff");
+      }
+    },
+    [venueSlug]
+  );
+
+  const handleDeleteClick = async (member: WorkforceStaffMember) => {
+    if (!confirm(`Delete ${member.name}? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      await StaffRepository.delete(member.id, venueSlug);
+      setStaff((prev) => prev.filter((s) => s.id !== member.id));
+      setToast("Staff member deleted successfully");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete staff");
+    }
+  };
+
   return (
     <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
       <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/staff/team`)} active="staff" onNavChange={() => {}} />
       <section className="workspace">
-        <CommandHeader title="Team Directory" subtitle="COMPLETE STAFF PROFILES" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
+        <CommandHeader title="Team Directory" subtitle="COMPLETE STAFF PROFILES" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 
-        <div className="page" style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+        <PageWrapper style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+          {error && (
+            <div style={{ padding: "12px", background: "#ef444420", border: "1px solid #ef4444", borderRadius: "4px", color: "#ef4444", fontSize: "12px" }}>
+              {error}
+            </div>
+          )}
+
+          {toast && (
+            <div style={{ padding: "12px", background: "#57c98a20", border: "1px solid #57c98a", borderRadius: "4px", color: "#57c98a", fontSize: "12px" }}>
+              {toast}
+            </div>
+          )}
+
+          {/* HEADER & ACTIONS */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h2 style={{ fontSize: "16px", fontWeight: "600", color: "#d4a94d", textTransform: "uppercase", letterSpacing: "0.5px", margin: 0 }}>
+                Staff Members
+              </h2>
+              <p style={{ fontSize: "12px", color: "#6b7280", margin: "4px 0 0" }}>
+                {filteredStaff.length} of {staff.length} employees
+              </p>
+            </div>
+            <button
+              onClick={handleAddClick}
+              style={{
+                padding: "8px 16px",
+                background: "#d4a94d",
+                color: "#0a0a0a",
+                border: "none",
+                borderRadius: "4px",
+                fontSize: "12px",
+                fontWeight: "600",
+                cursor: "pointer",
+                textTransform: "uppercase",
+              }}
+            >
+              + Add Staff
+            </button>
+          </div>
+
           {/* FILTERS */}
           <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
             <select
@@ -58,9 +174,6 @@ export default function TeamDirectoryPage() {
                 </option>
               ))}
             </select>
-            <span style={{ color: "#6b7280", fontSize: "12px" }}>
-              {filteredStaff.length} staff members
-            </span>
           </div>
 
           {/* PROFILE GRID */}
@@ -159,6 +272,7 @@ export default function TeamDirectoryPage() {
                 {/* Actions */}
                 <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
                   <button
+                    onClick={() => handleEditClick(member)}
                     style={{
                       flex: 1,
                       padding: "6px 8px",
@@ -178,9 +292,10 @@ export default function TeamDirectoryPage() {
                       (e.currentTarget as HTMLButtonElement).style.background = "#d4a94d20";
                     }}
                   >
-                    View Profile
+                    Edit
                   </button>
                   <button
+                    onClick={() => handleDeleteClick(member)}
                     style={{
                       flex: 1,
                       padding: "6px 8px",
@@ -194,28 +309,48 @@ export default function TeamDirectoryPage() {
                       transition: "all 0.2s",
                     }}
                     onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLButtonElement).style.borderColor = "#d4a94d";
-                      (e.currentTarget as HTMLButtonElement).style.color = "#d4a94d";
+                      (e.currentTarget as HTMLButtonElement).style.borderColor = "#ef4444";
+                      (e.currentTarget as HTMLButtonElement).style.color = "#ef4444";
                     }}
                     onMouseLeave={(e) => {
                       (e.currentTarget as HTMLButtonElement).style.borderColor = "#333";
                       (e.currentTarget as HTMLButtonElement).style.color = "#6b7280";
                     }}
                   >
-                    Edit
+                    Delete
                   </button>
                 </div>
               </div>
             ))}
           </div>
 
-          {filteredStaff.length === 0 && (
+          {loading && (
             <div style={{ padding: "40px", textAlign: "center", color: "#6b7280" }}>
-              No staff members found matching your criteria.
+              Loading staff data...
             </div>
           )}
-        </div>
+
+          {!loading && filteredStaff.length === 0 && (
+            <div style={{ padding: "40px", textAlign: "center", color: "#6b7280" }}>
+              {query || selectedDept
+                ? "No staff members found matching your criteria."
+                : "No staff members yet. Click 'Add Staff' to create one."}
+            </div>
+          )}
+        </PageWrapper>
       </section>
+
+      <AddStaffModal
+        venue={venueSlug}
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingStaff(null);
+        }}
+        onSave={handleSave}
+        initialData={editingStaff || undefined}
+        isEditing={!!editingStaff}
+      />
     </main>
   );
 }

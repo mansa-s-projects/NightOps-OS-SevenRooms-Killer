@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 import { getWorkforceStaff, departmentCoverageKPI } from "@/lib/demo-data";
 import type { VenueKey } from "@/lib/types";
@@ -171,7 +172,7 @@ export default function WorkforceCommandPage() {
       <section className="workspace">
         <CommandHeader title="Workforce Command" subtitle="LIVE OPERATIONAL DASHBOARD" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
 
-        <div className="page" style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "32px" }}>
+        <PageWrapper style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "32px" }}>
           {/* KPI STRIP */}
           <div className="kpi-strip" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "12px" }}>
             <KPICard title="Scheduled" value={kpis.scheduled} icon="📋" color="#d4a94d" />
@@ -269,7 +270,7 @@ export default function WorkforceCommandPage() {
               <Table columns={staffColumns} rows={filteredStaff} renderCell={renderStaffCell} striped />
             </div>
           </div>
-        </div>
+        </PageWrapper>
       </section>
     </main>
   );
