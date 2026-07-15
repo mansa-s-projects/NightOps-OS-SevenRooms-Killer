@@ -18,21 +18,21 @@ export const VENUE_BRANDS = {
   ora: {
     name: "ORA Club Dubai",
     shortCode: "ORA",
-    logo: null, // no ORA-specific asset exists yet — graceful fallback
+    logo: "/logos/venues/ora_club.png",
     accent: "#d9ad61",
     theme: "champagne",
   },
   avenue: {
     name: "Avenue Club",
     shortCode: "AVE",
-    logo: "/logos/extracted-logos/02-avenue-club.png",
+    logo: "/logos/venues/02-avenue-club.png",
     accent: "#d64949",
     theme: "crimson",
   },
   "black-tape": {
     name: "Black Tape",
     shortCode: "BT",
-    logo: "/logos/extracted-logos/01-tape-dubai.png",
+    logo: "/logos/venues/tape.png",
     accent: "#c9cbd0",
     theme: "silver",
   },
