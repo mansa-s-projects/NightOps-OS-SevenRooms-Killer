@@ -1,203 +1,351 @@
 "use client";
-import { useState } from "react";
+
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { FloorTablesRepository } from "@/lib/repositories/floorTables";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { PageWrapper } from "@/components/layout/PageWrapper";
+import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
-type TableStatus = "available" | "booked" | "seated" | "late";
-
-interface FloorTable {
-  id: string;
-  label: string;
-  x: number; // percentage 0-100
-  y: number; // percentage 0-100
-  w: number; // width in pixels
-  h: number; // height in pixels
-  shape: "rect" | "circle";
-  status: TableStatus;
-  minSpend?: number;
-  currentSpend?: number;
-  guest?: string;
-  party?: number;
-  server?: string;
-}
-
-const MOCK_TABLES: FloorTable[] = [
-  // VIP Section
-  { id: "v1", label: "VIP-1", x: 10, y: 15, w: 80, h: 80, shape: "rect", status: "seated", minSpend: 2000, currentSpend: 800, guest: "John Doe", party: 4, server: "Alice" },
-  { id: "v2", label: "VIP-2", x: 10, y: 35, w: 80, h: 80, shape: "rect", status: "booked", minSpend: 1500, guest: "Mike Johnson", party: 6, server: "Alice" },
-  { id: "v3", label: "VIP-3", x: 10, y: 55, w: 80, h: 80, shape: "rect", status: "available", minSpend: 1500 },
-  
-  // Dance Floor (Round tables)
-  { id: "df1", label: "DF-1", x: 45, y: 30, w: 60, h: 60, shape: "circle", status: "seated", minSpend: 500, currentSpend: 650, guest: "Sarah W.", party: 3, server: "Bob" },
-  { id: "df2", label: "DF-2", x: 60, y: 30, w: 60, h: 60, shape: "circle", status: "late", minSpend: 500, currentSpend: 0, guest: "Emma D.", party: 4, server: "Bob" },
-  { id: "df3", label: "DF-3", x: 45, y: 50, w: 60, h: 60, shape: "circle", status: "available", minSpend: 500 },
-  { id: "df4", label: "DF-4", x: 60, y: 50, w: 60, h: 60, shape: "circle", status: "booked", minSpend: 500, guest: "Chris E.", party: 2, server: "Bob" },
-
-  // Bar High Tops
-  { id: "b1", label: "BAR-1", x: 80, y: 70, w: 40, h: 40, shape: "rect", status: "available" },
-  { id: "b2", label: "BAR-2", x: 85, y: 70, w: 40, h: 40, shape: "rect", status: "seated", minSpend: 0, currentSpend: 120, guest: "Walk-in", party: 2, server: "Charlie" },
-  { id: "b3", label: "BAR-3", x: 90, y: 70, w: 40, h: 40, shape: "rect", status: "available" },
-];
-
-const STATUS_COLORS: Record<TableStatus, { bg: string; border: string }> = {
-  available: { bg: "#57c98a20", border: "#57c98a" },
-  booked: { bg: "#e4a94d20", border: "#e4a94d" },
-  seated: { bg: "#a555d820", border: "#a555d8" },
-  late: { bg: "#eb5b5b20", border: "#eb5b5b" },
-};
-
-export default function FloorPlanPage() {
+export default function FloorPage() {
   const params = useParams();
   const router = useRouter();
+  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
-  const [active, setActive] = useState("floor");
+
+  const [tables, setTables] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [selectedTable, setSelectedTable] = useState<FloorTable | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [venueId, setVenueId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTable, setEditingTable] = useState<any>(null);
+  const [formData, setFormData] = useState({
+    code: "",
+    capacity: 2,
+    zone: "main",
+    status: "available",
+    minSpend: 0,
+  });
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: venues } = await (supabase as any)
+          .from("venues")
+          .select("id, organization_id")
+          .eq("slug", venueSlug)
+          .single();
+        if (venues) {
+          setVenueId((venues as any).id);
+          setOrganizationId((venues as any).organization_id);
+        }
+      } catch (err) {
+        setError("Failed to load venue");
+      }
+    })();
+  }, [venueSlug]);
+
+  useEffect(() => {
+    if (venueId && organizationId) {
+      loadTables();
+    }
+  }, [venueId, organizationId]);
+
+  const loadTables = useCallback(async () => {
+    if (!venueId || !organizationId) return;
+    try {
+      setLoading(true);
+      const data = await FloorTablesRepository.list(supabase, {
+        organizationId,
+        venueId,
+      });
+      setTables(data || []);
+    } catch (err) {
+      setError("Failed to load tables");
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, organizationId, venueId]);
+
+  const handleSaveTable = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!formData.code) {
+        setError("Table code is required");
+        return;
+      }
+      try {
+        if (editingTable) {
+          await FloorTablesRepository.update(supabase, editingTable.id, organizationId, formData);
+        } else {
+          await FloorTablesRepository.create(supabase, {
+            organization_id: organizationId,
+            venue_id: venueId,
+            ...formData,
+          });
+        }
+        setEditingTable(null);
+        setIsModalOpen(false);
+        setFormData({ code: "", capacity: 2, zone: "main", status: "available", minSpend: 0 });
+        loadTables();
+      } catch (err) {
+        setError("Failed to save table");
+      }
+    },
+    [editingTable, organizationId, venueId, formData, supabase, loadTables]
+  );
+
+  const handleDelete = useCallback(
+    async (id: string) => {
+      if (!confirm("Delete table?")) return;
+      try {
+        await FloorTablesRepository.delete(supabase, id, organizationId);
+        loadTables();
+      } catch (err) {
+        setError("Failed to delete table");
+      }
+    },
+    [supabase, organizationId, loadTables]
+  );
+
+  const filteredTables = useMemo(() => {
+    let result = tables;
+    if (statusFilter) {
+      result = result.filter((t) => t.status === statusFilter);
+    }
+    if (query) {
+      result = result.filter((t) => t.code?.toLowerCase().includes(query.toLowerCase()) || t.zone?.toLowerCase().includes(query.toLowerCase()));
+    }
+    return result;
+  }, [tables, query, statusFilter]);
+
+  const columns: TableColumn[] = [
+    { key: "code", label: "TABLE CODE", width: "120px" },
+    { key: "capacity", label: "CAPACITY", width: "100px", align: "center" },
+    { key: "zone", label: "ZONE", width: "120px" },
+    { key: "status", label: "STATUS", width: "110px", align: "center" },
+    { key: "minSpend", label: "MIN SPEND", width: "120px", align: "right" },
+    { key: "actions", label: "", width: "80px", align: "center" },
+  ];
+
+  const renderCell = (row: TableRow, col: TableColumn) => {
+    const table = tables.find((t) => t.id === row.id);
+    if (!table) return "—";
+
+    if (col.key === "status") {
+      const colors: Record<string, string> = {
+        available: "#57c98a",
+        reserved: "#3b82f6",
+        seated: "#a555d8",
+        unavailable: "#6b7280",
+      };
+      return (
+        <span
+          className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+          style={{ backgroundColor: `${colors[table.status] || colors.available}20`, color: colors[table.status] || colors.available }}
+        >
+          {table.status}
+        </span>
+      );
+    }
+    if (col.key === "minSpend") {
+      return table.minimum_spend ? `AED ${table.minimum_spend.toLocaleString()}` : "—";
+    }
+    if (col.key === "actions") {
+      return (
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              setEditingTable(table);
+              setFormData({
+                code: table.code,
+                capacity: table.capacity || 2,
+                zone: table.zone || "main",
+                status: table.status,
+                minSpend: table.minimum_spend || 0,
+              });
+              setIsModalOpen(true);
+            }}
+            className="text-gray-400 hover:text-blue-400 text-sm"
+          >
+            ✎
+          </button>
+          <button
+            onClick={() => handleDelete(table.id)}
+            className="text-gray-400 hover:text-red-400 text-sm"
+          >
+            ✕
+          </button>
+        </div>
+      );
+    }
+    return row[col.key] || "—";
+  };
+
+  const tableRows = filteredTables.map((t) => ({
+    id: t.id,
+    code: t.code,
+    capacity: t.capacity || "—",
+    zone: t.zone || "—",
+    status: t.status,
+    minSpend: t.minimum_spend || 0,
+  }));
+
+  const statusCounts = {
+    available: tables.filter((t) => t.status === "available").length,
+    reserved: tables.filter((t) => t.status === "reserved").length,
+    seated: tables.filter((t) => t.status === "seated").length,
+    unavailable: tables.filter((t) => t.status === "unavailable").length,
+  };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push("/v/" + v + "/floor")} active={active} onNavChange={(n) => setActive(n)} />
-      
-      <section className="workspace flex">
-        <div className="flex-1 flex flex-col relative">
-          <CommandHeader title="Floor Plan" subtitle="TABLE MANAGEMENT" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
-          
-          <div className="flex-1 p-6 flex flex-col">
-            <div className="flex justify-between items-center mb-4">
-              <div className="flex gap-4 items-center">
-                <h1 className="text-2xl font-bold text-white">Main Room</h1>
-                <div className="flex gap-3 text-xs text-gray-400">
-                  <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#57c98a]"></div> Available</div>
-                  <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#e4a94d]"></div> Booked</div>
-                  <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#a555d8]"></div> Seated</div>
-                  <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#eb5b5b]"></div> Late</div>
-                </div>
-              </div>
-              <button 
-                onClick={() => setIsEditMode(!isEditMode)}
-                className={`px-4 py-2 text-sm font-semibold rounded transition-colors ${
-                  isEditMode ? "bg-[#eb5b5b] text-white" : "bg-[#222] text-gray-300 hover:text-white border border-[#333]"
+    <main className="app-shell" style={{ "--accent": "#57c98a" } as React.CSSProperties}>
+      <CommandSidebar
+        venue={venueSlug}
+        onVenueChange={(v) => router.push(`/v/${v}/floor`)}
+        active="floor"
+        onNavChange={() => {}}
+      />
+      <section className="workspace">
+        <CommandHeader
+          title="Floor Plan"
+          subtitle="TABLE MANAGEMENT & LIVE STATUS"
+          query={query}
+          onQueryChange={setQuery}
+          onAlertsClick={() => {}}
+          onQuickActionClick={() => {
+            setEditingTable(null);
+            setFormData({ code: "", capacity: 2, zone: "main", status: "available", minSpend: 0 });
+            setIsModalOpen(true);
+          }}
+        />
+
+        <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+          {error && (
+            <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
+              {error}
+              <button onClick={() => setError("")} className="ml-4">Dismiss</button>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            {Object.entries(statusCounts).map(([status, count]) => (
+              <button
+                key={status}
+                onClick={() => setStatusFilter(statusFilter === status ? null : status)}
+                className={`px-4 py-2 rounded text-sm font-medium ${
+                  statusFilter === status
+                    ? "bg-[#57c98a] text-black"
+                    : "bg-[#222] text-gray-300 hover:text-gray-200"
                 }`}
               >
-                {isEditMode ? "Exit Edit Mode" : "Venue Twin Editor"}
+                {status.charAt(0).toUpperCase() + status.slice(1)} ({count})
               </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="text-center py-12 text-gray-400">Loading tables...</div>
+          ) : tableRows.length === 0 ? (
+            <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
+              No tables found
+            </div>
+          ) : (
+            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
+              <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
+            </div>
+          )}
+        </PageWrapper>
+      </section>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-[#1a1a1a] rounded-lg shadow-xl border border-[#333] p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-bold text-white">{editingTable ? "Edit Table" : "New Table"}</h2>
+              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white">✕</button>
             </div>
 
-            {/* Canvas Area */}
-            <div className="flex-1 bg-[#151515] border border-[#333] rounded-lg relative overflow-hidden shadow-inner select-none">
-              
-              {/* Floor Background / Grid Mock */}
-              <div className="absolute inset-0" style={{ 
-                backgroundImage: 'radial-gradient(#333 1px, transparent 1px)', 
-                backgroundSize: '20px 20px',
-                opacity: isEditMode ? 0.5 : 0.1
-              }}></div>
-              
-              {/* Stage/DJ Booth */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-24 bg-[#111] border-b border-l border-r border-[#333] rounded-b-3xl flex items-center justify-center text-[#555] font-bold tracking-widest uppercase">
-                DJ Booth
+            <form onSubmit={handleSaveTable} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1">Table Code *</label>
+                <input
+                  type="text"
+                  value={formData.code}
+                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  placeholder="e.g., A1, B3"
+                  required
+                />
               </div>
-              
-              {/* Bar Area */}
-              <div className="absolute bottom-0 right-10 w-96 h-16 bg-[#111] border-t border-l border-r border-[#333] rounded-t-lg flex items-center justify-center text-[#555] font-bold tracking-widest uppercase">
-                Main Bar
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Capacity</label>
+                  <input
+                    type="number"
+                    value={formData.capacity}
+                    onChange={(e) => setFormData({ ...formData, capacity: parseInt(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                    min="1"
+                    max="12"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Zone</label>
+                  <input
+                    type="text"
+                    value={formData.zone}
+                    onChange={(e) => setFormData({ ...formData, zone: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                    placeholder="e.g., Main"
+                  />
+                </div>
               </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1">Min Spend (AED)</label>
+                <input
+                  type="number"
+                  value={formData.minSpend}
+                  onChange={(e) => setFormData({ ...formData, minSpend: parseFloat(e.target.value) })}
+                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  min="0"
+                />
+              </div>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+              >
+                <option value="available">Available</option>
+                <option value="reserved">Reserved</option>
+                <option value="seated">Seated</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
 
-              {/* Render Tables */}
-              {MOCK_TABLES.map((table) => {
-                const colors = STATUS_COLORS[table.status];
-                const isSelected = selectedTable?.id === table.id;
-                
-                return (
-                  <div
-                    key={table.id}
-                    onClick={() => !isEditMode && setSelectedTable(table)}
-                    className={`absolute flex flex-col items-center justify-center cursor-pointer transition-all ${
-                      isEditMode ? "hover:scale-105 cursor-move" : "hover:brightness-125"
-                    }`}
-                    style={{
-                      left: `${table.x}%`,
-                      top: `${table.y}%`,
-                      width: `${table.w}px`,
-                      height: `${table.h}px`,
-                      backgroundColor: colors.bg,
-                      border: `2px solid ${isSelected ? "#fff" : colors.border}`,
-                      borderRadius: table.shape === "circle" ? "50%" : "8px",
-                      boxShadow: isSelected ? `0 0 15px ${colors.border}80` : "none",
-                      transform: 'translate(-50%, -50%)'
-                    }}
-                  >
-                    <span className="font-bold text-white drop-shadow-md">{table.label}</span>
-                    {!isEditMode && table.status !== "available" && (
-                      <span className="text-[10px] font-mono mt-1 opacity-80" style={{ color: colors.border }}>
-                        {table.party} PAX
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+              <div className="flex gap-3 justify-end pt-4 border-t border-[#333]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 text-sm text-gray-300 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-sm rounded bg-[#57c98a] text-black font-medium hover:bg-[#68d99b]"
+                >
+                  {editingTable ? "Update" : "Create"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-
-        {/* Slide-out Table Details Panel */}
-        {selectedTable && !isEditMode && (
-          <div className="w-80 bg-[#1a1a1a] border-l border-[#333] flex flex-col shadow-2xl h-full animate-in slide-in-from-right-8 duration-200">
-            <div className="p-4 border-b border-[#333] flex justify-between items-center">
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: STATUS_COLORS[selectedTable.status].border }}></div>
-                {selectedTable.label}
-              </h2>
-              <button onClick={() => setSelectedTable(null)} className="text-gray-400 hover:text-white">✕</button>
-            </div>
-            
-            <div className="p-6 space-y-6 flex-1 overflow-y-auto">
-              {selectedTable.status === "available" ? (
-                <div className="text-center text-gray-500 py-10">
-                  Table is currently available.
-                  <button className="mt-4 px-4 py-2 w-full bg-[#57c98a] text-black font-semibold rounded hover:bg-[#68d99b] transition-colors text-sm">
-                    Seat Walk-in
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div>
-                    <div className="text-xs text-gray-500 uppercase tracking-wider mb-1">Reservation</div>
-                    <div className="text-lg font-bold text-white">{selectedTable.guest}</div>
-                    <div className="text-sm text-gray-400 mt-1">{selectedTable.party} Guests • Server: {selectedTable.server}</div>
-                  </div>
-
-                  {selectedTable.minSpend !== undefined && (
-                    <div>
-                      <div className="flex justify-between text-xs text-gray-500 uppercase tracking-wider mb-2">
-                        <span>Spend Progress</span>
-                        <span className="font-mono">${selectedTable.currentSpend || 0} / ${selectedTable.minSpend}</span>
-                      </div>
-                      <div className="w-full h-2 bg-[#222] rounded-full overflow-hidden">
-                        <div 
-                          className="h-full transition-all"
-                          style={{ 
-                            width: `${Math.min(100, ((selectedTable.currentSpend || 0) / selectedTable.minSpend) * 100)}%`,
-                            backgroundColor: (selectedTable.currentSpend || 0) >= selectedTable.minSpend ? "#57c98a" : "#d8aa55"
-                          }}
-                        ></div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-2 pt-4 border-t border-[#333]">
-                    <button className="w-full text-left px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] rounded transition-colors text-white">View Guest Profile</button>
-                    <button className="w-full text-left px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] rounded transition-colors text-[#57c98a]">Add Order Items</button>
-                    <button className="w-full text-left px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] rounded transition-colors text-[#eb5b5b]">Close Table</button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
+      )}
     </main>
   );
 }

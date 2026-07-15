@@ -1,98 +1,193 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { StaffProductionRepository } from "@/lib/repositories/staffProduction";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
-import { getWorkforceStaff, departmentCoverageKPI } from "@/lib/demo-data";
-import type { VenueKey } from "@/lib/types";
 
 export default function WorkforceCommandPage() {
   const params = useParams();
   const router = useRouter();
-  const venueSlug = (params?.venueSlug as VenueKey) || "ora";
+  const supabase = useSupabaseClient();
+  const venueSlug = (params?.venueSlug as string) || "ora";
   const [query, setQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState<string | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
+  const [staff, setStaff] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [venueId, setVenueId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<any>(null);
+  const [formData, setFormData] = useState({
+    full_name: "",
+    email: "",
+    phone: "",
+    department: "",
+    job_title: "",
+    employment_status: "active",
+  });
 
-  const staff = getWorkforceStaff(venueSlug);
-  const coverageData = useMemo(() => (venueSlug !== "group" ? departmentCoverageKPI[venueSlug] : []) || [], [venueSlug]);
+  // Load venue info
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: venues } = await (supabase as any)
+          .from("venues")
+          .select("id, organization_id")
+          .eq("slug", venueSlug)
+          .single();
+        if (venues) {
+          setVenueId((venues as any).id);
+          setOrganizationId((venues as any).organization_id);
+        }
+      } catch (err) {
+        setError("Failed to load venue");
+      }
+    })();
+  }, [venueSlug]);
+
+  // Load staff
+  useEffect(() => {
+    if (venueId && organizationId) {
+      loadStaff();
+    }
+  }, [venueId, organizationId]);
+
+  const loadStaff = useCallback(async () => {
+    if (!venueId || !organizationId) return;
+    try {
+      setLoading(true);
+      const data = await StaffProductionRepository.list(supabase, organizationId, venueId);
+      setStaff(data || []);
+      setError("");
+    } catch (err) {
+      console.error("Failed to load staff:", err);
+      setError("Failed to load staff");
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, organizationId, venueId]);
+
+  const handleSaveStaff = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!formData.full_name || !formData.email || !formData.department) {
+        setError("Please fill all required fields");
+        return;
+      }
+      try {
+        if (editingStaff) {
+          await StaffProductionRepository.update(supabase, editingStaff.id, organizationId, formData);
+        } else {
+          await StaffProductionRepository.create(supabase, {
+            organization_id: organizationId,
+            ...formData,
+          });
+        }
+        setEditingStaff(null);
+        setIsModalOpen(false);
+        setFormData({ full_name: "", email: "", phone: "", department: "", job_title: "", employment_status: "active" });
+        loadStaff();
+      } catch (err) {
+        setError("Failed to save staff member");
+      }
+    },
+    [editingStaff, organizationId, venueId, formData, supabase, loadStaff]
+  );
+
+  const handleDelete = useCallback(
+    async (id: string) => {
+      if (!confirm("Delete staff member?")) return;
+      try {
+        await StaffProductionRepository.delete(supabase, id, organizationId);
+        loadStaff();
+      } catch (err) {
+        setError("Failed to delete staff member");
+      }
+    },
+    [supabase, organizationId, loadStaff]
+  );
+
+  const coverageData = useMemo(() => {
+    const depts = [...new Set(staff.map((s: any) => s.department))];
+    return depts.map((dept: any) => ({
+      id: dept,
+      department: dept,
+      required: 3,
+      scheduled: staff.filter((s: any) => s.department === dept).length,
+      checkedIn: staff.filter((s: any) => s.department === dept && s.employment_status === "active").length,
+      shortage: Math.max(0, 3 - staff.filter((s: any) => s.department === dept && s.employment_status === "active").length),
+    }));
+  }, [staff]);
 
   // Calculate KPIs
   const kpis = useMemo(() => {
     const scheduled = staff.length;
-    const checkedIn = staff.filter((s) => s.status !== "absent" && s.status !== "late").length;
-    const onFloor = staff.filter((s) => s.status === "on_floor" || s.status === "checked_in").length;
-    const late = staff.filter((s) => s.status === "late").length;
-    const absent = staff.filter((s) => s.status === "absent").length;
-    const onBreak = staff.filter((s) => s.status === "on_break").length;
-    const unassigned = staff.filter((s) => !s.assignedZone).length;
-    const overtimeRisk = staff.filter((s) => {
-      const start = parseInt(s.shiftStart);
-      const end = parseInt(s.shiftEnd.split(":")[0]);
-      return end > 4 || (end < start);
-    }).length;
+    const active = staff.filter((s) => s.employment_status === "active").length;
+    const inactive = staff.filter((s) => s.employment_status === "inactive").length;
+    const depts = [...new Set(staff.map((s) => s.department))].length;
     const openShiftGaps = coverageData.reduce((acc: number, dept: any) => acc + Math.max(0, (dept as any).shortage), 0);
-    const complianceWarnings = 0;
 
     return {
       scheduled,
-      checkedIn,
-      onFloor,
-      late,
-      absent,
-      onBreak,
-      unassigned,
-      overtimeRisk,
+      active,
+      inactive,
+      depts,
       openShiftGaps,
-      complianceWarnings,
+      checkedIn: active,
+      onFloor: active,
+      late: 0,
+      absent: 0,
+      onBreak: 0,
+      unassigned: 0,
+      overtimeRisk: 0,
+      complianceWarnings: 0,
     };
   }, [staff, coverageData]);
 
   // Filter staff
   const filteredStaff = useMemo(() => {
     return staff.filter((s) => {
+      const fullName = s.profile?.full_name || s.full_name || "";
       const matchesQuery =
         query === "" ||
-        s.name.toLowerCase().includes(query.toLowerCase()) ||
-        s.role.toLowerCase().includes(query.toLowerCase());
+        fullName.toLowerCase().includes(query.toLowerCase()) ||
+        (s.job_title || "").toLowerCase().includes(query.toLowerCase());
       const matchesDept = !selectedDept || s.department === selectedDept;
-      const matchesStatus = !selectedStatus || s.status === selectedStatus;
+      const matchesStatus = !selectedStatus || s.employment_status === selectedStatus;
       return matchesQuery && matchesDept && matchesStatus;
     });
   }, [staff, query, selectedDept, selectedStatus]);
 
   const staffColumns: TableColumn[] = [
     { key: "name", label: "STAFF NAME", width: "180px" },
-    { key: "employeeCode", label: "EMPLOYEE ID", width: "100px", align: "center" },
+    { key: "email", label: "EMAIL", width: "200px" },
     { key: "department", label: "DEPARTMENT", width: "140px" },
-    { key: "role", label: "ROLE", width: "140px" },
-    { key: "employmentType", label: "TYPE", width: "100px", align: "center" },
-    { key: "shiftStart", label: "SHIFT TIME", width: "120px", align: "center" },
-    { key: "checkInTime", label: "CHECK-IN", width: "100px", align: "center" },
-    { key: "assignedZone", label: "ZONE", width: "120px" },
-    { key: "status", label: "STATUS", width: "110px", align: "center" },
-    { key: "manager", label: "MANAGER", width: "140px" },
-    { key: "actions", label: "", width: "60px", align: "center" },
+    { key: "jobTitle", label: "JOB TITLE", width: "140px" },
+    { key: "employmentStatus", label: "STATUS", width: "110px", align: "center" },
+    { key: "actions", label: "", width: "80px", align: "center" },
   ];
 
   const renderStaffCell = (row: TableRow, column: TableColumn) => {
+    const staffMember = staff.find((s) => s.id === row.id);
+    const fullName = staffMember?.profile?.full_name || staffMember?.full_name || "";
+
     if (column.key === "name") {
-      return <span className="font-semibold text-white">{row.name}</span>;
+      return <span className="font-semibold text-white">{fullName}</span>;
     }
-    if (column.key === "status") {
+    if (column.key === "employmentStatus") {
       const statusColors: Record<string, { bg: string; text: string; label: string }> = {
-        scheduled: { bg: "#37474f20", text: "#6b7280", label: "Scheduled" },
-        confirmed: { bg: "#e3f2fd20", text: "#3b82f6", label: "Confirmed" },
-        checked_in: { bg: "#c8e6c920", text: "#57c98a", label: "Checked In" },
-        on_floor: { bg: "#c8e6c920", text: "#57c98a", label: "On Floor" },
-        on_break: { bg: "#fff3cd20", text: "#f59e0b", label: "On Break" },
-        late: { bg: "#ffebee20", text: "#ef4444", label: "Late" },
-        absent: { bg: "#ffebee20", text: "#ef4444", label: "Absent" },
+        active: { bg: "#c8e6c920", text: "#57c98a", label: "Active" },
+        inactive: { bg: "#37474f20", text: "#6b7280", label: "Inactive" },
+        on_leave: { bg: "#fff3cd20", text: "#f59e0b", label: "On Leave" },
       };
-      const status = statusColors[row.status as string] || statusColors.scheduled;
+      const status = statusColors[row.employmentStatus as string] || statusColors.inactive;
       return (
         <div
           className="inline-flex items-center gap-2 px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider"
@@ -105,9 +200,31 @@ export default function WorkforceCommandPage() {
     }
     if (column.key === "actions") {
       return (
-        <button className="text-gray-500 hover:text-white transition-colors text-sm">
-          •••
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              setEditingStaff(staffMember);
+              setFormData({
+                full_name: fullName,
+                email: staffMember?.email || "",
+                phone: staffMember?.phone || "",
+                department: staffMember?.department || "",
+                job_title: staffMember?.job_title || "",
+                employment_status: staffMember?.employment_status || "active",
+              });
+              setIsModalOpen(true);
+            }}
+            className="text-gray-400 hover:text-blue-400 text-sm"
+          >
+            ✎
+          </button>
+          <button
+            onClick={() => handleDelete(staffMember?.id)}
+            className="text-gray-400 hover:text-red-400 text-sm"
+          >
+            ✕
+          </button>
+        </div>
       );
     }
     return row[column.key] || "—";
@@ -158,44 +275,60 @@ export default function WorkforceCommandPage() {
 
   const departments = [...new Set(staff.map((s) => s.department))];
   const statuses = [
-    { value: "checked_in", label: "Checked In" },
-    { value: "on_floor", label: "On Floor" },
-    { value: "on_break", label: "On Break" },
-    { value: "late", label: "Late" },
-    { value: "absent", label: "Absent" },
-    { value: "scheduled", label: "Scheduled" },
+    { value: "active", label: "Active" },
+    { value: "inactive", label: "Inactive" },
+    { value: "on_leave", label: "On Leave" },
   ];
+
+  const tableRows = filteredStaff.map((s) => ({
+    id: s.id,
+    name: s.profile?.full_name || s.full_name || "",
+    email: s.email || "",
+    department: s.department || "—",
+    jobTitle: s.job_title || "—",
+    employmentStatus: s.employment_status || "inactive",
+  }));
 
   return (
     <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/staff`)} active="staff" onNavChange={() => {}} />
+      <CommandSidebar
+        venue={venueSlug}
+        onVenueChange={(v) => router.push(`/v/${v}/staff`)}
+        active="staff"
+        onNavChange={() => {}}
+      />
       <section className="workspace">
-        <CommandHeader title="Workforce Command" subtitle="LIVE OPERATIONAL DASHBOARD" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
+        <CommandHeader
+          title="Staff Directory"
+          subtitle="TEAM MANAGEMENT"
+          query={query}
+          onQueryChange={setQuery}
+          onAlertsClick={() => {}}
+          onQuickActionClick={() => {
+            setEditingStaff(null);
+            setFormData({ full_name: "", email: "", phone: "", department: "", job_title: "", employment_status: "active" });
+            setIsModalOpen(true);
+          }}
+        />
 
         <PageWrapper style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "32px" }}>
           {/* KPI STRIP */}
           <div className="kpi-strip" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "12px" }}>
-            <KPICard title="Scheduled" value={kpis.scheduled} icon="📋" color="#d4a94d" />
-            <KPICard title="Checked In" value={kpis.checkedIn} icon="✓" color="#57c98a" />
-            <KPICard title="On Floor" value={kpis.onFloor} icon="♙" color="#3b82f6" />
-            <KPICard title="Late" value={kpis.late} icon="⏱" color="#f59e0b" />
-            <KPICard title="Absent" value={kpis.absent} icon="✕" color="#ef4444" />
-            <KPICard title="On Break" value={kpis.onBreak} icon="☕" color="#a78bfa" />
-            <KPICard title="Unassigned" value={kpis.unassigned} icon="❌" color="#6b7280" />
-            <KPICard title="Overtime Risk" value={kpis.overtimeRisk} icon="⚡" color="#ec4899" />
-            <KPICard title="Coverage Gaps" value={kpis.openShiftGaps} icon="△" color="#ef4444" />
-            <KPICard title="Warnings" value={kpis.complianceWarnings} icon="⚠" color="#f59e0b" />
+            <KPICard title="Total Staff" value={kpis.scheduled} icon="👥" color="#d4a94d" />
+            <KPICard title="Active" value={kpis.active} icon="✓" color="#57c98a" />
+            <KPICard title="Inactive" value={kpis.inactive} icon="—" color="#6b7280" />
+            <KPICard title="Departments" value={kpis.depts} icon="🏢" color="#3b82f6" />
           </div>
 
-          {/* DEPARTMENT COVERAGE */}
-          <div>
-            <h2 style={{ fontSize: "14px", fontWeight: "600", color: "#d4a94d", marginBottom: "12px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-              Department Coverage Live
-            </h2>
-            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
-              <Table columns={coverageColumns} rows={coverageData.map((c: any, i: number) => ({ id: `coverage-${i}`, ...c, checkedIn: c.checkedIn }))} renderCell={renderCoverageCell} striped />
+          {/* ERROR */}
+          {error && (
+            <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
+              {error}
+              <button onClick={() => setError("")} className="ml-4 text-red-300 hover:text-red-200">
+                Dismiss
+              </button>
             </div>
-          </div>
+          )}
 
           {/* FILTERS */}
           <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
@@ -248,9 +381,14 @@ export default function WorkforceCommandPage() {
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
               <h2 style={{ fontSize: "14px", fontWeight: "600", color: "#d4a94d", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                Staff Roster
+                Staff Directory
               </h2>
               <button
+                onClick={() => {
+                  setEditingStaff(null);
+                  setFormData({ full_name: "", email: "", phone: "", department: "", job_title: "", employment_status: "active" });
+                  setIsModalOpen(true);
+                }}
                 style={{
                   padding: "6px 12px",
                   background: "#d4a94d",
@@ -263,15 +401,118 @@ export default function WorkforceCommandPage() {
                   textTransform: "uppercase",
                 }}
               >
-                Export Shift Sheet
+                + Add Staff
               </button>
             </div>
-            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
-              <Table columns={staffColumns} rows={filteredStaff} renderCell={renderStaffCell} striped />
-            </div>
+            {loading ? (
+              <div className="text-center py-12 text-gray-400">Loading staff...</div>
+            ) : tableRows.length === 0 ? (
+              <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
+                No staff found
+              </div>
+            ) : (
+              <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
+                <Table columns={staffColumns} rows={tableRows as any} renderCell={renderStaffCell} striped />
+              </div>
+            )}
           </div>
         </PageWrapper>
       </section>
+
+      {/* MODAL */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-[#1a1a1a] rounded-lg shadow-xl border border-[#333] p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-bold text-white">{editingStaff ? "Edit Staff" : "Add Staff Member"}</h2>
+              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white">
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStaff} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  value={formData.full_name}
+                  onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Email *</label>
+                  <input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Department *</label>
+                  <input
+                    type="text"
+                    value={formData.department}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                    placeholder="e.g., Security"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Job Title</label>
+                  <input
+                    type="text"
+                    value={formData.job_title}
+                    onChange={(e) => setFormData({ ...formData, job_title: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  />
+                </div>
+              </div>
+              <select
+                value={formData.employment_status}
+                onChange={(e) => setFormData({ ...formData, employment_status: e.target.value })}
+                className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="on_leave">On Leave</option>
+              </select>
+
+              <div className="flex gap-3 justify-end pt-4 border-t border-[#333]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 text-sm text-gray-300 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-sm rounded bg-[#d4a94d] text-black font-medium hover:bg-[#e4b95d]"
+                >
+                  {editingStaff ? "Update" : "Create"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

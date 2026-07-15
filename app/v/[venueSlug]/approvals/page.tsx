@@ -1,89 +1,213 @@
 "use client";
-import { useState } from "react";
+
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { ApprovalsRepository } from "@/lib/repositories/approvals";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
-
-const MOCK_APPROVALS = [
-  { id: "a1", type: "Comp Drinks", requestedBy: "Chris Evans (Waiter)", amount: "$120", reason: "Guest birthday, VIP-1", time: "2 mins ago", status: "pending" },
-  { id: "a2", type: "VIP Door Override", requestedBy: "Sarah W. (Hostess)", amount: "N/A", reason: "Friends of DJ, not on list", time: "5 mins ago", status: "pending" },
-  { id: "a3", type: "Min Spend Waiver", requestedBy: "Jessica A. (Waiter)", amount: "-$500", reason: "Guests leaving early, dispute", time: "15 mins ago", status: "pending" },
-];
+import { PageWrapper } from "@/components/layout/PageWrapper";
+import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 export default function ApprovalsPage() {
   const params = useParams();
   const router = useRouter();
+  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
-  const [active, setActive] = useState("approvals");
-  const [query, setQuery] = useState("");
-  const [approvals, setApprovals] = useState(MOCK_APPROVALS);
 
-  const handleAction = (id: string, action: "approved" | "denied") => {
-    setApprovals(prev => prev.filter(a => a.id !== id));
-    // In reality, this triggers a server action
+  const [approvals, setApprovals] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string | null>("pending");
+  const [venueId, setVenueId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: venues } = await (supabase as any)
+          .from("venues")
+          .select("id, organization_id")
+          .eq("slug", venueSlug)
+          .single();
+        if (venues) {
+          setVenueId((venues as any).id);
+          setOrganizationId((venues as any).organization_id);
+        }
+      } catch (err) {
+        setError("Failed to load venue");
+      }
+    })();
+  }, [venueSlug]);
+
+  useEffect(() => {
+    if (organizationId) {
+      loadApprovals();
+    }
+  }, [organizationId, statusFilter]);
+
+  const loadApprovals = useCallback(async () => {
+    if (!organizationId) return;
+    try {
+      setLoading(true);
+      const data = await ApprovalsRepository.list(supabase, {
+        organizationId,
+        venueId,
+        status: statusFilter || undefined,
+      });
+      setApprovals(data || []);
+    } catch (err) {
+      setError("Failed to load approvals");
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, organizationId, venueId, statusFilter]);
+
+  const handleApprove = useCallback(
+    async (id: string, decision: "approved" | "rejected") => {
+      const { data } = await (supabase as any).auth.getUser();
+      const userId = (data?.user as any)?.id || "";
+      try {
+        if (decision === "approved") {
+          await ApprovalsRepository.approve(supabase, id, organizationId, userId);
+        } else {
+          await ApprovalsRepository.reject(supabase, id, organizationId, userId, "Rejected by manager");
+        }
+        loadApprovals();
+      } catch (err) {
+        setError("Failed to update approval");
+      }
+    },
+    [supabase, organizationId, loadApprovals]
+  );
+
+  const filteredApprovals = useMemo(() => {
+    if (!query) return approvals;
+    return approvals.filter((a) => {
+      const desc = a.description || "";
+      const type = a.type || "";
+      return desc.toLowerCase().includes(query.toLowerCase()) || type.toLowerCase().includes(query.toLowerCase());
+    });
+  }, [approvals, query]);
+
+  const columns: TableColumn[] = [
+    { key: "type", label: "TYPE", width: "120px" },
+    { key: "description", label: "DESCRIPTION", width: "250px" },
+    { key: "amount", label: "AMOUNT", width: "120px", align: "right" },
+    { key: "status", label: "STATUS", width: "100px", align: "center" },
+    { key: "actions", label: "", width: "120px", align: "center" },
+  ];
+
+  const renderCell = (row: TableRow, col: TableColumn) => {
+    const approval = approvals.find((a) => a.id === row.id);
+    if (!approval) return "—";
+
+    if (col.key === "status") {
+      const colors: Record<string, string> = {
+        pending: "#f59e0b",
+        approved: "#57c98a",
+        rejected: "#ef4444",
+      };
+      return (
+        <span
+          className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+          style={{ backgroundColor: `${colors[approval.status] || colors.pending}20`, color: colors[approval.status] || colors.pending }}
+        >
+          {approval.status}
+        </span>
+      );
+    }
+    if (col.key === "actions") {
+      return approval.status === "pending" ? (
+        <div className="flex gap-2">
+          <button
+            onClick={() => handleApprove(approval.id, "approved")}
+            className="px-3 py-1 bg-[#57c98a]/20 text-[#57c98a] text-xs font-medium rounded hover:bg-[#57c98a]/30"
+          >
+            ✓ Approve
+          </button>
+          <button
+            onClick={() => handleApprove(approval.id, "rejected")}
+            className="px-3 py-1 bg-[#ef4444]/20 text-[#ef4444] text-xs font-medium rounded hover:bg-[#ef4444]/30"
+          >
+            ✕ Reject
+          </button>
+        </div>
+      ) : (
+        <span className="text-xs text-gray-500">—</span>
+      );
+    }
+    return row[col.key] || "—";
   };
 
+  const tableRows = filteredApprovals.map((a) => ({
+    id: a.id,
+    type: a.type || "—",
+    description: a.description || "—",
+    amount: a.amount ? `AED ${a.amount.toLocaleString()}` : "—",
+    status: a.status || "—",
+  }));
+
   return (
-    <main className="app-shell" style={{ "--accent": "#e4a94d" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push("/v/" + v + "/approvals")} active={active} onNavChange={(n) => setActive(n)} />
+    <main className="app-shell" style={{ "--accent": "#f59e0b" } as React.CSSProperties}>
+      <CommandSidebar
+        venue={venueSlug}
+        onVenueChange={(v) => router.push(`/v/${v}/approvals`)}
+        active="approvals"
+        onNavChange={() => {}}
+      />
       <section className="workspace">
-        <CommandHeader title="Approvals" subtitle="MANAGERIAL INBOX" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
-        
-        <div className="page" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
-          
-          <div className="flex justify-between items-center">
-            <h1 className="text-2xl font-bold text-white">Pending Requests</h1>
-            <span className="px-3 py-1 bg-[#e4a94d20] border border-[#e4a94d] text-[#e4a94d] rounded-full text-xs font-bold uppercase tracking-wider">
-              {approvals.length} Actions Required
-            </span>
+        <CommandHeader
+          title="Approvals"
+          subtitle="WORKFLOW & DECISION TRACKING"
+          query={query}
+          onQueryChange={setQuery}
+          onAlertsClick={() => {}}
+          onQuickActionClick={() => {}}
+        />
+
+        <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+          {error && (
+            <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
+              {error}
+              <button onClick={() => setError("")} className="ml-4">Dismiss</button>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              onClick={() => setStatusFilter("pending")}
+              className={`px-4 py-2 rounded text-sm font-medium ${statusFilter === "pending" ? "bg-[#f59e0b] text-black" : "bg-[#222] text-gray-300"}`}
+            >
+              Pending ({approvals.filter((a) => a.status === "pending").length})
+            </button>
+            <button
+              onClick={() => setStatusFilter("approved")}
+              className={`px-4 py-2 rounded text-sm font-medium ${statusFilter === "approved" ? "bg-[#57c98a] text-black" : "bg-[#222] text-gray-300"}`}
+            >
+              Approved ({approvals.filter((a) => a.status === "approved").length})
+            </button>
+            <button
+              onClick={() => setStatusFilter("rejected")}
+              className={`px-4 py-2 rounded text-sm font-medium ${statusFilter === "rejected" ? "bg-[#ef4444] text-white" : "bg-[#222] text-gray-300"}`}
+            >
+              Rejected ({approvals.filter((a) => a.status === "rejected").length})
+            </button>
           </div>
 
-          <div className="grid gap-4">
-            {approvals.length === 0 ? (
-              <div className="bg-[#1a1a1a] border border-[#333] rounded-lg p-10 text-center text-gray-500">
-                Inbox is clear. No pending approvals.
-              </div>
-            ) : (
-              approvals.map(req => (
-                <div key={req.id} className="bg-[#1a1a1a] border border-[#333] rounded-lg p-5 flex items-center justify-between shadow-xl">
-                  <div className="flex gap-6 items-center">
-                    <div className="w-12 h-12 rounded bg-[#222] border border-[#333] flex items-center justify-center text-xl">
-                      🔔
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-3 mb-1">
-                        <h3 className="font-bold text-lg text-white">{req.type}</h3>
-                        <span className="text-xs text-gray-500">{req.time}</span>
-                      </div>
-                      <p className="text-sm text-gray-400">
-                        <strong className="text-gray-300">{req.requestedBy}</strong> requests approval.
-                      </p>
-                      <p className="text-sm text-gray-400 mt-1">
-                        Reason: <span className="italic text-[#e4a94d]">"{req.reason}"</span> {req.amount !== "N/A" && `• Amount: ${req.amount}`}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <div className="flex gap-3">
-                    <button 
-                      onClick={() => handleAction(req.id, "denied")}
-                      className="px-5 py-2 bg-[#222] border border-[#eb5b5b] text-[#eb5b5b] font-medium rounded hover:bg-[#eb5b5b20] transition-colors text-sm"
-                    >
-                      Deny
-                    </button>
-                    <button 
-                      onClick={() => handleAction(req.id, "approved")}
-                      className="px-5 py-2 bg-[#57c98a] text-black font-semibold rounded hover:bg-[#68d99b] transition-colors text-sm"
-                    >
-                      Approve
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-        </div>
+          {loading ? (
+            <div className="text-center py-12 text-gray-400">Loading approvals...</div>
+          ) : tableRows.length === 0 ? (
+            <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
+              No approvals found
+            </div>
+          ) : (
+            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
+              <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
+            </div>
+          )}
+        </PageWrapper>
       </section>
     </main>
   );

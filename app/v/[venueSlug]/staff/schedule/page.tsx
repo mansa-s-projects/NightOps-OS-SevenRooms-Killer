@@ -1,379 +1,325 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { ShiftsRepository } from "@/lib/repositories/shifts";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
-import { getWorkforceStaff, workforceDepartments } from "@/lib/demo-data";
-import type { VenueKey } from "@/lib/types";
-
-interface ScheduleShift {
-  id: string;
-  staffId: string;
-  staffName: string;
-  department: string;
-  startTime: string;
-  endTime: string;
-  date: string;
-}
-
-type ViewMode = "day" | "week" | "month";
+import { PageWrapper } from "@/components/layout/PageWrapper";
+import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 export default function SchedulePage() {
   const params = useParams();
   const router = useRouter();
-  const venueSlug = (params?.venueSlug as VenueKey) || "ora";
-  const staff = getWorkforceStaff(venueSlug);
+  const supabase = useSupabaseClient();
+  const venueSlug = (params?.venueSlug as string) || "ora";
 
-  const [viewMode, setViewMode] = useState<ViewMode>("week");
-  const [selectedDate, setSelectedDate] = useState(new Date(2026, 6, 13)); // July 13, 2026
-  const [selectedDept, setSelectedDept] = useState<string | null>(null);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [shifts, setShifts] = useState<ScheduleShift[]>([]);
-  const [selectedStaff, setSelectedStaff] = useState<string | null>(null);
+  const [venueId, setVenueId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<any>(null);
+  const [formData, setFormData] = useState({
+    staffId: "",
+    startsAt: "",
+    endsAt: "",
+    section: "",
+    status: "scheduled",
+  });
 
-  const filteredStaff = useMemo(() => {
-    return staff.filter((s) => {
-      const matchesQuery = query === "" || s.name.toLowerCase().includes(query.toLowerCase());
-      const matchesDept = !selectedDept || s.department === selectedDept;
-      return matchesQuery && matchesDept;
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: venues } = await (supabase as any)
+          .from("venues")
+          .select("id, organization_id")
+          .eq("slug", venueSlug)
+          .single();
+        if (venues) {
+          setVenueId((venues as any).id);
+          setOrganizationId((venues as any).organization_id);
+        }
+      } catch (err) {
+        setError("Failed to load venue");
+      }
+    })();
+  }, [venueSlug]);
+
+  useEffect(() => {
+    if (venueId && organizationId) {
+      loadShifts();
+    }
+  }, [venueId, organizationId]);
+
+  const loadShifts = useCallback(async () => {
+    if (!venueId || !organizationId) return;
+    try {
+      setLoading(true);
+      const data = await ShiftsRepository.list(supabase, {
+        organizationId,
+        venueId,
+      });
+      setShifts(data || []);
+      setError("");
+    } catch (err) {
+      console.error("Failed to load shifts:", err);
+      setError("Failed to load shifts");
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, organizationId, venueId]);
+
+  const handleSaveShift = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!formData.staffId || !formData.startsAt) {
+        setError("Please fill all required fields");
+        return;
+      }
+      try {
+        if (editingShift) {
+          await ShiftsRepository.update(supabase, editingShift.id, organizationId, formData);
+        } else {
+          await ShiftsRepository.create(supabase, {
+            organization_id: organizationId,
+            venue_id: venueId,
+            ...formData,
+          });
+        }
+        setEditingShift(null);
+        setIsModalOpen(false);
+        setFormData({ staffId: "", startsAt: "", endsAt: "", section: "", status: "scheduled" });
+        loadShifts();
+      } catch (err) {
+        setError("Failed to save shift");
+      }
+    },
+    [editingShift, organizationId, venueId, formData, supabase, loadShifts]
+  );
+
+  const handleDelete = useCallback(
+    async (id: string) => {
+      if (!confirm("Delete shift?")) return;
+      try {
+        await ShiftsRepository.delete(supabase, id, organizationId);
+        loadShifts();
+      } catch (err) {
+        setError("Failed to delete shift");
+      }
+    },
+    [supabase, organizationId, loadShifts]
+  );
+
+  const filteredShifts = useMemo(() => {
+    if (!query) return shifts;
+    return shifts.filter((s) => {
+      const staffName = s.staff_profiles?.profile?.full_name || "";
+      return staffName.toLowerCase().includes(query.toLowerCase());
     });
-  }, [staff, query, selectedDept]);
+  }, [shifts, query]);
 
-  const departments = [...new Set(staff.map((s) => s.department))];
+  const columns: TableColumn[] = [
+    { key: "staffName", label: "STAFF NAME", width: "180px" },
+    { key: "startTime", label: "START", width: "140px" },
+    { key: "endTime", label: "END", width: "140px" },
+    { key: "section", label: "SECTION", width: "120px" },
+    { key: "status", label: "STATUS", width: "100px", align: "center" },
+    { key: "actions", label: "", width: "80px", align: "center" },
+  ];
 
-  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, staffId: string) => {
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("staffId", staffId);
-    setSelectedStaff(staffId);
-  };
+  const renderCell = (row: TableRow, col: TableColumn) => {
+    const shift = shifts.find((s) => s.id === row.id);
+    if (!shift) return "—";
 
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>, date: string, timeSlot: string) => {
-    e.preventDefault();
-    const staffId = e.dataTransfer.getData("staffId");
-    const member = staff.find((s) => s.id === staffId);
-
-    if (member) {
-      const newShift: ScheduleShift = {
-        id: `shift-${Date.now()}`,
-        staffId,
-        staffName: member.name,
-        department: member.department,
-        startTime: timeSlot,
-        endTime: getEndTime(timeSlot),
-        date,
+    if (col.key === "staffName") {
+      return <span className="font-semibold text-white">{shift.staff_profiles?.profile?.full_name || "—"}</span>;
+    }
+    if (col.key === "startTime") {
+      return new Date(shift.starts_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    if (col.key === "endTime") {
+      return new Date(shift.ends_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    if (col.key === "status") {
+      const colors: Record<string, string> = {
+        scheduled: "#3b82f6",
+        confirmed: "#57c98a",
+        cancelled: "#ef4444",
       };
-
-      setShifts((prev) => [...prev, newShift]);
+      return (
+        <span
+          className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+          style={{ backgroundColor: `${colors[shift.status] || colors.scheduled}20`, color: colors[shift.status] || colors.scheduled }}
+        >
+          {shift.status}
+        </span>
+      );
     }
-  };
-
-  const getEndTime = (startTime: string) => {
-    const [hours] = startTime.split(":").map(Number);
-    const endHours = (hours + 8) % 24;
-    return `${String(endHours).padStart(2, "0")}:00`;
-  };
-
-  const removeShift = (shiftId: string) => {
-    setShifts((prev) => prev.filter((s) => s.id !== shiftId));
-  };
-
-  const getWeekDays = () => {
-    const days = [];
-    const startDate = new Date(selectedDate);
-    startDate.setDate(startDate.getDate() - startDate.getDay()); // Start from Sunday
-
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(startDate);
-      date.setDate(date.getDate() + i);
-      days.push(date);
+    if (col.key === "actions") {
+      return (
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              setEditingShift(shift);
+              setFormData({
+                staffId: shift.staff_id,
+                startsAt: shift.starts_at?.split("T")[0],
+                endsAt: shift.ends_at?.split("T")[0],
+                section: shift.section || "",
+                status: shift.status,
+              });
+              setIsModalOpen(true);
+            }}
+            className="text-gray-400 hover:text-blue-400 text-sm"
+          >
+            ✎
+          </button>
+          <button
+            onClick={() => handleDelete(shift.id)}
+            className="text-gray-400 hover:text-red-400 text-sm"
+          >
+            ✕
+          </button>
+        </div>
+      );
     }
-    return days;
+    return row[col.key] || "—";
   };
 
-  const timeSlots = ["18:00", "19:00", "20:00", "21:00", "22:00", "23:00"];
-  const weekDays = getWeekDays();
-
-  const formatDateString = (date: Date) => date.toISOString().split("T")[0];
-  const formatDate = (date: Date) => date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const tableRows = filteredShifts.map((s) => ({
+    id: s.id,
+    staffName: s.staff_profiles?.profile?.full_name || "—",
+    startTime: s.starts_at,
+    endTime: s.ends_at,
+    section: s.section || "—",
+    status: s.status,
+  }));
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/staff/schedule`)} active="staff" onNavChange={() => {}} />
+    <main className="app-shell" style={{ "--accent": "#3b82f6" } as React.CSSProperties}>
+      <CommandSidebar
+        venue={venueSlug}
+        onVenueChange={(v) => router.push(`/v/${v}/staff/schedule`)}
+        active="staff"
+        onNavChange={() => {}}
+      />
       <section className="workspace">
-        <CommandHeader title="Schedule & Rotas" subtitle="SHIFT BUILDER" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
+        <CommandHeader
+          title="Shift Schedule"
+          subtitle="STAFF SCHEDULING"
+          query={query}
+          onQueryChange={setQuery}
+          onAlertsClick={() => {}}
+          onQuickActionClick={() => {
+            setEditingShift(null);
+            setFormData({ staffId: "", startsAt: "", endsAt: "", section: "", status: "scheduled" });
+            setIsModalOpen(true);
+          }}
+        />
 
-        <div className="page" style={{ padding: "24px 40px", display: "flex", flexDirection: "column", gap: "24px" }}>
-          {/* VIEW MODE TOGGLE */}
-          <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-            <div style={{ display: "flex", gap: "4px", background: "#1a1a1a", border: "1px solid #333", borderRadius: "4px", padding: "4px" }}>
-              {(["day", "week", "month"] as ViewMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  onClick={() => setViewMode(mode)}
-                  style={{
-                    padding: "6px 12px",
-                    background: viewMode === mode ? "#d4a94d" : "transparent",
-                    color: viewMode === mode ? "#0a0a0a" : "#6b7280",
-                    border: "none",
-                    borderRadius: "3px",
-                    fontSize: "11px",
-                    fontWeight: "600",
-                    textTransform: "uppercase",
-                    cursor: "pointer",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-
-            <button
-              onClick={() => setSelectedDate(new Date())}
-              style={{
-                padding: "6px 12px",
-                background: "#1a1a1a",
-                border: "1px solid #333",
-                color: "#d4a94d",
-                borderRadius: "4px",
-                fontSize: "11px",
-                fontWeight: "600",
-                cursor: "pointer",
-              }}
-            >
-              Today
-            </button>
-
-            <span style={{ color: "#6b7280", fontSize: "12px" }}>
-              {formatDate(selectedDate)}
-            </span>
-
-            <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
-              <button
-                onClick={() => setShifts([])}
-                style={{
-                  padding: "6px 12px",
-                  background: "#1a1a1a",
-                  border: "1px solid #333",
-                  color: "#6b7280",
-                  borderRadius: "4px",
-                  fontSize: "11px",
-                  fontWeight: "600",
-                  cursor: "pointer",
-                }}
-              >
-                Clear All
-              </button>
-              <button
-                style={{
-                  padding: "6px 12px",
-                  background: "#d4a94d",
-                  color: "#0a0a0a",
-                  border: "none",
-                  borderRadius: "4px",
-                  fontSize: "11px",
-                  fontWeight: "600",
-                  cursor: "pointer",
-                }}
-              >
-                Publish Rota
-              </button>
-            </div>
-          </div>
-
-          {/* MAIN LAYOUT */}
-          <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: "24px" }}>
-            {/* STAFF PANEL */}
-            <div>
-              <h3 style={{ fontSize: "12px", fontWeight: "600", color: "#d4a94d", marginBottom: "12px", textTransform: "uppercase" }}>
-                Available Staff
-              </h3>
-
-              <select
-                value={selectedDept || ""}
-                onChange={(e) => setSelectedDept(e.target.value || null)}
-                style={{
-                  width: "100%",
-                  padding: "6px 8px",
-                  background: "#1a1a1a",
-                  border: "1px solid #333",
-                  borderRadius: "4px",
-                  color: "#d4a94d",
-                  fontSize: "11px",
-                  marginBottom: "12px",
-                }}
-              >
-                <option value="">All Departments</option>
-                {departments.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "600px", overflowY: "auto" }}>
-                {filteredStaff.map((member) => (
-                  <div
-                    key={member.id}
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, member.id)}
-                    style={{
-                      padding: "8px 10px",
-                      background: selectedStaff === member.id ? "#d4a94d20" : "#1a1a1a",
-                      border: `1px solid ${selectedStaff === member.id ? "#d4a94d" : "#333"}`,
-                      borderRadius: "4px",
-                      cursor: "move",
-                      fontSize: "11px",
-                      color: "#d4a94d",
-                      transition: "all 0.2s",
-                    }}
-                  >
-                    <div style={{ fontWeight: "600" }}>{member.name}</div>
-                    <div style={{ fontSize: "10px", color: "#6b7280", marginTop: "2px" }}>{member.role}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* SCHEDULE GRID */}
-            <div>
-              <div style={{ overflowX: "auto" }}>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: `60px repeat(${viewMode === "week" ? 7 : 1}, 1fr)`,
-                    gap: "8px",
-                    minWidth: viewMode === "week" ? "1200px" : "400px",
-                  }}
-                >
-                  {/* HEADER ROW */}
-                  <div />
-                  {(viewMode === "week" ? weekDays : [selectedDate]).map((date) => (
-                    <div
-                      key={formatDateString(date)}
-                      style={{
-                        padding: "8px",
-                        background: "#1a1a1a",
-                        border: "1px solid #333",
-                        borderRadius: "4px",
-                        textAlign: "center",
-                        fontSize: "11px",
-                        fontWeight: "600",
-                        color: "#d4a94d",
-                      }}
-                    >
-                      {formatDate(date)}
-                    </div>
-                  ))}
-
-                  {/* TIME SLOTS */}
-                  {timeSlots.map((timeSlot) => (
-                    <div key={timeSlot} style={{ gridColumn: "1", padding: "8px", fontSize: "10px", color: "#6b7280", textAlign: "center" }}>
-                      {timeSlot}
-                    </div>
-                  ))}
-
-                  {/* SHIFT CELLS */}
-                  {timeSlots.map((timeSlot) =>
-                    (viewMode === "week" ? weekDays : [selectedDate]).map((date) => {
-                      const dateStr = formatDateString(date);
-                      const dayShifts = shifts.filter((s) => s.date === dateStr && s.startTime === timeSlot);
-
-                      return (
-                        <div
-                          key={`${dateStr}-${timeSlot}`}
-                          onDragOver={handleDragOver}
-                          onDrop={(e) => handleDrop(e, dateStr, timeSlot)}
-                          style={{
-                            padding: "8px",
-                            background: dayShifts.length > 0 ? "#1a1a1a" : "#0a0a0a",
-                            border: dayShifts.length > 0 ? "1px solid #d4a94d" : "1px dashed #333",
-                            borderRadius: "4px",
-                            minHeight: "80px",
-                            cursor: "pointer",
-                            transition: "all 0.2s",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "4px",
-                          }}
-                          onMouseEnter={(e) => {
-                            if (dayShifts.length === 0) {
-                              (e.currentTarget as HTMLDivElement).style.borderColor = "#d4a94d";
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            if (dayShifts.length === 0) {
-                              (e.currentTarget as HTMLDivElement).style.borderColor = "#333";
-                            }
-                          }}
-                        >
-                          {dayShifts.map((shift) => (
-                            <div
-                              key={shift.id}
-                              style={{
-                                padding: "4px 6px",
-                                background: "#d4a94d20",
-                                border: "1px solid #d4a94d",
-                                borderRadius: "3px",
-                                fontSize: "9px",
-                                color: "#d4a94d",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                              }}
-                            >
-                              <div>{shift.staffName.split(" ")[0]}</div>
-                              <button
-                                onClick={() => removeShift(shift.id)}
-                                style={{
-                                  background: "none",
-                                  border: "none",
-                                  color: "#ef4444",
-                                  cursor: "pointer",
-                                  fontSize: "10px",
-                                  padding: "0 4px",
-                                }}
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* SHIFT SUMMARY */}
-          {shifts.length > 0 && (
-            <div style={{ padding: "16px", background: "#1a1a1a", border: "1px solid #333", borderRadius: "4px" }}>
-              <h3 style={{ fontSize: "12px", fontWeight: "600", color: "#d4a94d", marginBottom: "12px", textTransform: "uppercase" }}>
-                Scheduled Shifts ({shifts.length})
-              </h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "12px" }}>
-                {shifts.map((shift) => (
-                  <div key={shift.id} style={{ padding: "12px", background: "#0a0a0a", border: "1px solid #333", borderRadius: "4px", fontSize: "11px" }}>
-                    <div style={{ fontWeight: "600", color: "#d4a94d" }}>{shift.staffName}</div>
-                    <div style={{ color: "#6b7280", marginTop: "4px" }}>
-                      {shift.date} · {shift.startTime}-{shift.endTime}
-                    </div>
-                    <div style={{ color: "#6b7280", marginTop: "2px", fontSize: "10px" }}>{shift.department}</div>
-                  </div>
-                ))}
-              </div>
+        <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+          {error && (
+            <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
+              {error}
+              <button onClick={() => setError("")} className="ml-4">Dismiss</button>
             </div>
           )}
-        </div>
+
+          {loading ? (
+            <div className="text-center py-12 text-gray-400">Loading shifts...</div>
+          ) : tableRows.length === 0 ? (
+            <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
+              No shifts found
+            </div>
+          ) : (
+            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
+              <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
+            </div>
+          )}
+        </PageWrapper>
       </section>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-[#1a1a1a] rounded-lg shadow-xl border border-[#333] p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-bold text-white">{editingShift ? "Edit Shift" : "New Shift"}</h2>
+              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white">✕</button>
+            </div>
+
+            <form onSubmit={handleSaveShift} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1">Staff Member *</label>
+                <select
+                  value={formData.staffId}
+                  onChange={(e) => setFormData({ ...formData, staffId: e.target.value })}
+                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  required
+                >
+                  <option value="">Select staff</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Start Date *</label>
+                  <input
+                    type="date"
+                    value={formData.startsAt}
+                    onChange={(e) => setFormData({ ...formData, startsAt: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">End Date</label>
+                  <input
+                    type="date"
+                    value={formData.endsAt}
+                    onChange={(e) => setFormData({ ...formData, endsAt: e.target.value })}
+                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+                  />
+                </div>
+              </div>
+              <input
+                type="text"
+                placeholder="Section"
+                value={formData.section}
+                onChange={(e) => setFormData({ ...formData, section: e.target.value })}
+                className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+              />
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"
+              >
+                <option value="scheduled">Scheduled</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+
+              <div className="flex gap-3 justify-end pt-4 border-t border-[#333]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 text-sm text-gray-300 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-sm rounded bg-[#3b82f6] text-white font-medium hover:bg-[#4b92ff]"
+                >
+                  {editingShift ? "Update" : "Create"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
