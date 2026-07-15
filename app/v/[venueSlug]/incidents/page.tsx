@@ -209,7 +209,7 @@ export default function IncidentsPage() {
           onAlertsClick={() => {}}
           onQuickActionClick={() => {
             setEditingIncident(null);
-            setFormData({ type: "minor_issue", description: "", severity: "low", location: "", status: "open" });
+            setFormData({ category: "minor_issue", description: "", severity: "low", location: "" });
             setIsModalOpen(true);
           }}
         />

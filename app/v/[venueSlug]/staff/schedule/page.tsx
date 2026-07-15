@@ -87,7 +87,11 @@ export default function SchedulePage() {
           await ShiftsRepository.create(supabase, {
             organization_id: organizationId,
             venue_id: venueId,
-            ...formData,
+            staff_id: formData.staffId,
+            starts_at: formData.startsAt,
+            ends_at: formData.endsAt,
+            section: formData.section,
+            status: formData.status,
           });
         }
         setEditingShift(null);

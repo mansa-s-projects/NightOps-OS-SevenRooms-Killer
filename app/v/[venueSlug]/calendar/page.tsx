@@ -124,7 +124,7 @@ export default function CalendarPage() {
     other: "#5588d8",
   };
 
-  const getEventsForDay = (day: number) => {
+  const getEventsForDay = (day: number | null) => {
     if (!day) return [];
     const dayDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
     const dayStr = dayDate.toISOString().split("T")[0];
@@ -237,7 +237,7 @@ export default function CalendarPage() {
                                 title={ev.title}
                               >
                                 <div className="font-semibold">{ev.title}</div>
-                                <div className="text-[10px] opacity-80">{ev.capacity} capacity</div>
+                                <div className="text-[10px] opacity-80">{ev.capacity ?? 0} capacity</div>
                               </div>
                             );
                           })}

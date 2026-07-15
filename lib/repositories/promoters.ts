@@ -1,7 +1,7 @@
 export class PromotersRepository {
   static async list(
     supabase: any,
-    filters: { organizationId: string; venueId?: string; status?: string; search?: string }
+    filters: { organizationId: string; venueId?: string }
   ) {
     try {
       let query: any = supabase
@@ -9,34 +9,25 @@ export class PromotersRepository {
         .select(`
           id,
           organization_id,
-          staff_id,
-          code,
-          commission_rule,
-          active,
-          staff_profiles:staff_id (
-            profile:profile_id (full_name, phone, email)
-          )
+          venue_id,
+          full_name,
+          phone,
+          email,
+          commission_rate,
+          status,
+          created_at
         `)
         .eq('organization_id', filters.organizationId)
-        .order('code');
+        .order('created_at', { ascending: false });
 
-      if (filters.status === 'active') {
-        query = query.eq('active', true);
-      } else if (filters.status === 'inactive') {
-        query = query.eq('active', false);
+      if (filters.venueId) {
+        query = query.eq('venue_id', filters.venueId);
       }
 
       const { data, error } = await query;
       if (error) throw error;
 
-      return (data || []).filter((p: any) => {
-        if (!filters.search) return true;
-        const search = filters.search.toLowerCase();
-        return (
-          p.code.toLowerCase().includes(search) ||
-          (p.staff_profiles?.profile?.full_name || '').toLowerCase().includes(search)
-        );
-      });
+      return data || [];
     } catch (error) {
       console.error('Failed to fetch promoters:', error);
       throw error;
@@ -47,16 +38,18 @@ export class PromotersRepository {
     supabase: any,
     input: {
       organization_id: string;
-      code: string;
-      staff_id?: string;
-      commission_rule: any;
-      active?: boolean;
+      venue_id: string;
+      full_name: string;
+      phone: string;
+      email?: string;
+      commission_rate?: number;
+      status?: string;
     }
   ) {
     try {
       const { data, error } = await supabase
         .from('promoters')
-        .insert([{ ...input, active: input.active !== false }])
+        .insert([{ ...input, status: input.status || 'active' }])
         .select()
         .single();
 
@@ -72,7 +65,13 @@ export class PromotersRepository {
     supabase: any,
     id: string,
     organizationId: string,
-    input: Partial<{ code: string; commission_rule: any; active: boolean }>
+    input: Partial<{
+      full_name: string;
+      phone: string;
+      email: string;
+      commission_rate: number;
+      status: string;
+    }>
   ) {
     try {
       const { data, error } = await supabase
