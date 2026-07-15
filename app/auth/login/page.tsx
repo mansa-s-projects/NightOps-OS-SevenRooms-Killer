@@ -39,7 +39,7 @@ export default function LoginPage() {
     try {
       const loginPromise = async () => {
         const processedEmail = email.trim().toLowerCase();
-        
+
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: processedEmail,
           password,
@@ -48,14 +48,13 @@ export default function LoginPage() {
         if (signInError) {
           throw new Error(signInError.message);
         }
-        
+
         console.log("[login] auth completed");
 
         const { getUserAuthState } = await import("@/lib/auth-helpers");
         const authState = await getUserAuthState();
-        
-        console.log("[login] profile loaded");
-        console.log("[login] membership loaded");
+
+        console.log("[login] auth state:", authState);
 
         if (!authState.isOwner && !authState.venueId && !authState.organizationId) {
           throw new Error("Your account is authenticated but has not been assigned to a venue. Contact your administrator.");
@@ -63,19 +62,21 @@ export default function LoginPage() {
 
         console.log("[login] redirecting");
 
+        let redirectPath = "/venues"; // default fallback
+
         if (authState.isOwner) {
-          router.replace("/owner");
+          redirectPath = "/owner";
         } else if (authState.venueId) {
           const { data: venue } = await supabase.from('venues').select('slug').eq('id', authState.venueId).single();
           if (venue?.slug) {
-            router.replace(`/v/${venue.slug}`);
-          } else {
-            router.replace("/venues");
+            redirectPath = `/v/${venue.slug}`;
           }
-        } else {
-          router.replace("/venues");
         }
-        router.refresh();
+
+        console.log("[login] redirecting to:", redirectPath);
+
+        // Use push instead of replace to ensure navigation works
+        router.push(redirectPath);
       };
 
       await Promise.race([loginPromise(), timeoutPromise]);
