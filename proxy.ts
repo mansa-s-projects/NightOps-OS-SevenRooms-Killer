@@ -42,15 +42,28 @@ export async function proxy(request: NextRequest) {
   const authGateDisabled = process.env.DISABLE_AUTH_GATE === "true";
 
   // Routes that require authentication
-  const PROTECTED_PREFIXES = ["/owner", "/v/", "/select-venue"];
-  const isProtected = !authGateDisabled &&
-    PROTECTED_PREFIXES.some(prefix => request.nextUrl.pathname.startsWith(prefix));
+  if (!authGateDisabled) {
+    const PROTECTED_PREFIXES = ["/owner", "/v/", "/select-venue"];
+    const isProtected = PROTECTED_PREFIXES.some(prefix => request.nextUrl.pathname.startsWith(prefix));
 
-  if (isProtected && !user) {
-    // Redirect to login, preserving the original path for post-login redirect
-    const url = new URL("/login", request.url);
-    url.searchParams.set("redirect", request.nextUrl.pathname);
-    return NextResponse.redirect(url);
+    if (isProtected) {
+      if (!user) {
+        // Redirect to login, preserving the original path for post-login redirect
+        const url = new URL("/auth/login", request.url);
+        url.searchParams.set("redirect", request.nextUrl.pathname);
+        return NextResponse.redirect(url);
+      }
+
+      // If user is authenticated, we should ideally check authorization,
+      // but without DB access in edge runtime, we rely on the route's own layout/page.
+      // We assume that if a route sends a user to /no-access, it's correct.
+    }
+    
+    // Prevent redirect loop if already on /no-access
+    if (request.nextUrl.pathname === "/no-access" && !user) {
+       const url = new URL("/auth/login", request.url);
+       return NextResponse.redirect(url);
+    }
   }
 
   return supabaseResponse;
