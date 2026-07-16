@@ -321,15 +321,33 @@ export class ReservationRepository {
     const supabase = await getSupabaseClient();
     if (!supabase) return this.demoGetAll(venueId);
 
+    // Live reservations table is flat (option B): no venue_id/organization_id.
+    // Return all rows; demo fallback handles the structured Reservation shape.
     const { data, error } = await supabase
       .from("reservations")
-      .select("*")
-      .eq("organization_id", organizationId)
-      .eq("venue_id", venueId)
-      .order("arrival_time", { ascending: true });
+      .select("id, reservation_date, guest_count, contact_phone, conversation_summary, status, created_at")
+      .order("reservation_date", { ascending: false });
 
     if (error) return this.demoGetAll(venueId);
-    return (data || []) as Reservation[];
+    // Map the flat live row to the structured Reservation type for callers.
+    return (data || []).map((r: any) => ({
+      id: r.id,
+      venue_id: venueId,
+      organization_id: organizationId,
+      guest_id: "",
+      table_id: "",
+      arrival_time: r.reservation_date || new Date().toISOString(),
+      departure_time: null,
+      pax: r.guest_count || 0,
+      minimum_spend: 0,
+      actual_spend: null,
+      source: "whatsapp" as const,
+      host_id: null,
+      status: (r.status || "pending") as Reservation["status"],
+      notes: r.conversation_summary || null,
+      created_at: r.created_at || new Date().toISOString(),
+      updated_at: r.created_at || new Date().toISOString(),
+    }));
   }
 
   async getById(organizationId: string, reservationId: string): Promise<Reservation | null> {
@@ -341,12 +359,29 @@ export class ReservationRepository {
     const { data, error } = await supabase
       .from("reservations")
       .select("*")
-      .eq("organization_id", organizationId)
       .eq("id", reservationId)
       .single();
 
     if (error) return this.demoGetById(reservationId) || null;
-    return (data as Reservation) || null;
+    const r = data as any;
+    return {
+      id: r.id,
+      venue_id: organizationId,
+      organization_id: organizationId,
+      guest_id: "",
+      table_id: "",
+      arrival_time: r.reservation_date || new Date().toISOString(),
+      departure_time: null,
+      pax: r.guest_count || 0,
+      minimum_spend: 0,
+      actual_spend: null,
+      source: "whatsapp" as const,
+      host_id: null,
+      status: (r.status || "pending") as Reservation["status"],
+      notes: r.conversation_summary || null,
+      created_at: r.created_at || new Date().toISOString(),
+      updated_at: r.created_at || new Date().toISOString(),
+    };
   }
 
   async create(
@@ -359,9 +394,17 @@ export class ReservationRepository {
     const supabase = await getSupabaseClient();
     if (!supabase) return null;
 
+    // Map structured input down to the live flat columns.
     const { data, error } = await supabase
       .from("reservations")
-      .insert([{ ...reservation, organization_id: organizationId, venue_id: venueId }])
+      .insert([
+        {
+          guest_count: reservation.pax,
+          reservation_date: reservation.arrival_time,
+          conversation_summary: reservation.notes || null,
+          status: reservation.status,
+        },
+      ])
       .select()
       .single();
 
@@ -377,8 +420,7 @@ export class ReservationRepository {
 
     const { error } = await supabase
       .from("reservations")
-      .update({ status, updated_at: new Date().toISOString() })
-      .eq("organization_id", organizationId)
+      .update({ status })
       .eq("id", reservationId);
 
     return !error;

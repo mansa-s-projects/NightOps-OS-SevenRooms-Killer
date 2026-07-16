@@ -59,16 +59,17 @@ export async function getVenueMetrics(venueId: string) {
 }
 
 /**
- * Fetch active reservations for a venue
+ * Fetch active reservations (live flat schema, option B).
+ * Live table has no venue_id/status=active/arrival_time — return the most
+ * recent records and let the caller filter. Falls back to demo on error.
  */
-export async function getReservations(venueId: string) {
+export async function getReservations(venueId?: string) {
   const supabase = await createClient();
   const { data: reservations, error } = await supabase
     .from("reservations")
-    .select("*, guest:guests(*), table:tables(*)")
-    .eq("venue_id", venueId)
-    .eq("status", "active")
-    .order("arrival_time", { ascending: true });
+    .select("id, reservation_date, guest_count, contact_phone, conversation_summary, status, created_at")
+    .order("reservation_date", { ascending: false })
+    .limit(100);
 
   if (error) {
     console.error("Error fetching reservations:", error);

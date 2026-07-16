@@ -37,47 +37,13 @@ export default function ReservationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Get venue and org info from URL or session
-  const [venueId, setVenueId] = useState("");
-  const [organizationId, setOrganizationId] = useState("");
-
   useEffect(() => {
-    loadVenueInfo();
-  }, [venueSlug]);
-
-  useEffect(() => {
-    if (venueId && organizationId) {
-      loadReservations();
-    }
-  }, [venueId, organizationId, activeStatus]);
-
-  const loadVenueInfo = async () => {
-    try {
-      const { data: venues, error: venueError } = await (supabase as any)
-        .from("venues")
-        .select("id, organization_id")
-        .eq("slug", venueSlug)
-        .single();
-
-      if (venueError) throw venueError;
-      if (venues) {
-        setVenueId((venues as any).id);
-        setOrganizationId((venues as any).organization_id);
-      }
-    } catch (err) {
-      console.error("Failed to load venue info:", err);
-      setError("Failed to load venue information");
-    }
-  };
-
+    loadReservations();
+  }, [activeStatus]);
   const loadReservations = useCallback(async () => {
-    if (!venueId || !organizationId) return;
-
     try {
       setLoading(true);
       const data = await ReservationsRepository.list(supabase, {
-        venueId,
-        organizationId,
         status: activeStatus === "all" ? undefined : activeStatus,
       });
       setReservations(data || []);
@@ -88,24 +54,15 @@ export default function ReservationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [venueId, organizationId, activeStatus, supabase]);
+  }, [activeStatus, supabase]);
 
   const handleSaveReservation = useCallback(
     async (data: any) => {
       try {
         if (editingReservation) {
-          await ReservationsRepository.update(
-            supabase,
-            editingReservation.id,
-            organizationId,
-            data
-          );
+          await ReservationsRepository.update(supabase, editingReservation.id, data);
         } else {
-          const { data: authData } = await (supabase as any).auth.getUser();
-          await ReservationsRepository.create(supabase, {
-            ...data,
-            created_by: (authData?.user as any)?.id,
-          });
+          await ReservationsRepository.create(supabase, data);
         }
         setEditingReservation(null);
         loadReservations();
@@ -114,7 +71,7 @@ export default function ReservationsPage() {
         throw err;
       }
     },
-    [supabase, editingReservation, organizationId, loadReservations]
+    [supabase, editingReservation, loadReservations]
   );
 
   const handleDeleteReservation = useCallback(
@@ -124,23 +81,23 @@ export default function ReservationsPage() {
       }
 
       try {
-        await ReservationsRepository.delete(supabase, id, organizationId);
+        await ReservationsRepository.delete(supabase, id);
         loadReservations();
       } catch (err) {
         console.error("Failed to delete reservation:", err);
         setError("Failed to delete reservation");
       }
     },
-    [supabase, organizationId, loadReservations]
+    [supabase, loadReservations]
   );
 
   const filteredReservations = useMemo(() => {
     return reservations.filter((r) => {
-      const guestName = r.guest_profiles?.full_name || "";
-      const tableCode = r.floor_tables?.code || "";
+      const phone = r.contact_phone || "";
+      const summary = r.conversation_summary || "";
       const matchesSearch =
-        guestName.toLowerCase().includes(query.toLowerCase()) ||
-        tableCode.toLowerCase().includes(query.toLowerCase());
+        phone.toLowerCase().includes(query.toLowerCase()) ||
+        summary.toLowerCase().includes(query.toLowerCase());
       return matchesSearch;
     });
   }, [query, reservations]);
@@ -171,12 +128,10 @@ export default function ReservationsPage() {
   };
 
   const columns: TableColumn[] = [
-    { key: "guest", label: "GUEST", width: "180px" },
-    { key: "party", label: "PARTY", width: "70px", align: "center" },
-    { key: "arrival", label: "ARRIVAL", width: "140px" },
-    { key: "table", label: "TABLE", width: "100px", align: "center" },
-    { key: "spend", label: "MIN SPEND", width: "110px", align: "right" },
-    { key: "deposit", label: "DEPOSIT", width: "100px", align: "right" },
+    { key: "guest", label: "CONTACT", width: "180px" },
+    { key: "party", label: "PAX", width: "70px", align: "center" },
+    { key: "arrival", label: "RESERVATION", width: "140px" },
+    { key: "spend", label: "SUMMARY", width: "240px" },
     { key: "status", label: "STATUS", width: "120px", align: "center" },
     { key: "actions", label: "", width: "80px", align: "center" },
   ];
@@ -185,36 +140,24 @@ export default function ReservationsPage() {
     const res = row as any;
 
     if (column.key === "guest") {
-      return <span className="text-gray-200">{res.guest_profiles?.full_name || "-"}</span>;
+      return <span className="text-gray-200">{res.contact_phone || "-"}</span>;
     }
 
     if (column.key === "party") {
-      return <span className="text-gray-300 font-mono">{res.party_size}</span>;
+      return <span className="text-gray-300 font-mono">{res.guest_count ?? "-"}</span>;
     }
 
     if (column.key === "arrival") {
       return (
         <div className="text-sm">
-          <div className="text-gray-300">{formatDate(res.arrival_at)}</div>
-          <div className="text-gray-500 text-xs">{formatTime(res.arrival_at)}</div>
+          <div className="text-gray-300">{formatDate(res.reservation_date)}</div>
+          <div className="text-gray-500 text-xs">{formatTime(res.reservation_date)}</div>
         </div>
       );
     }
 
-    if (column.key === "table") {
-      return res.floor_tables ? (
-        <span className="font-mono text-[#d8aa55]">{res.floor_tables.code}</span>
-      ) : (
-        <span className="text-gray-500 text-xs">Unassigned</span>
-      );
-    }
-
     if (column.key === "spend") {
-      return <span className="text-right text-gray-300">{res.minimum_spend ? `AED ${res.minimum_spend.toLocaleString()}` : "-"}</span>;
-    }
-
-    if (column.key === "deposit") {
-      return <span className="text-right text-gray-300">{res.deposit_amount ? `AED ${res.deposit_amount.toLocaleString()}` : "-"}</span>;
+      return <span className="text-right text-gray-300">{res.conversation_summary ? res.conversation_summary.slice(0, 32) + "…" : "-"}</span>;
     }
 
     if (column.key === "status") {
@@ -389,8 +332,6 @@ export default function ReservationsPage() {
         onSave={handleSaveReservation}
         initialData={editingReservation}
         isEditing={!!editingReservation}
-        venueId={venueId}
-        organizationId={organizationId}
       />
     </main>
   );
