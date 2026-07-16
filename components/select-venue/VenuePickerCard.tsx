@@ -31,24 +31,34 @@ export function VenuePickerCard({ venue }: Props) {
         boxShadow: `0 30px 80px rgba(0,0,0,0.65), 0 0 40px ${venue.accent}0c`,
       }}
     >
-      {/* ── Photo Section ── */}
-      <div className="relative w-full overflow-hidden" style={{ aspectRatio: "16/10" }}>
-        {/* Venue photo */}
+      {/* ── Logo Panel ── */}
+      <div
+        className="relative w-full overflow-hidden flex items-center justify-center"
+        style={{ aspectRatio: "16/10", background: "radial-gradient(ellipse at 50% 42%, #14161a 0%, #0a0b0d 70%)" }}
+      >
+        {/* Faint theme glow behind the logo */}
         <div
-          className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-          style={{
-            backgroundImage: venue.backgroundImage
-              ? `url("${venue.backgroundImage}")`
-              : `linear-gradient(145deg, ${venue.accent}22, #0a0b0d)`,
-          }}
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+          style={{ width: "60%", height: "60%", background: venue.accent, opacity: 0.12 }}
         />
 
-        {/* Legibility overlays */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/20 to-black/70" />
-        <div
-          className="absolute inset-0"
-          style={{ background: `linear-gradient(to top, ${venue.accent}1a, transparent 45%)` }}
-        />
+        {/* Venue logo (centered) */}
+        {venue.backgroundImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={venue.backgroundImage}
+            alt={`${venue.displayName} logo`}
+            className="relative z-10 h-[68%] w-auto max-w-[78%] object-contain drop-shadow-[0_12px_30px_rgba(0,0,0,0.55)]"
+            draggable={false}
+          />
+        ) : (
+          <div
+            className="relative z-10 flex h-[68%] w-[68%] items-center justify-center rounded-full border text-4xl font-bold"
+            style={{ borderColor: `${venue.accent}55`, color: venue.accent, background: `${venue.accent}14` }}
+          >
+            {venue.displayName.charAt(0)}
+          </div>
+        )}
 
         {/* Top accent line */}
         <div
@@ -57,7 +67,7 @@ export function VenuePickerCard({ venue }: Props) {
         />
 
         {/* ── Status badges (overlaid) ── */}
-        <div className="absolute top-0 left-0 right-0 z-10 flex items-center justify-between p-4">
+        <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between p-4">
           <div
             className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-semibold tracking-[0.18em] backdrop-blur-sm"
             style={{
