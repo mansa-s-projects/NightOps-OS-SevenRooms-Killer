@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyStripeWebhook } from "@/lib/payments/stripe";
+import { verifyStripeWebhook, updatePaymentBySession } from "@/lib/payments/stripe";
 
 export const runtime = "nodejs";
 
@@ -24,9 +24,25 @@ export async function POST(req: NextRequest) {
 
   switch (event.type) {
     case "checkout.session.completed": {
-      const obj = event.data?.object || {};
-      // TODO: mark order/booking paid, send confirmation via WhatsApp.
-      console.log("[stripe] checkout.session.completed", obj.id);
+      const obj = (event.data?.object || {}) as {
+        id?: string;
+        payment_intent?: string;
+        customer_email?: string;
+        amount_total?: number;
+        currency?: string;
+      };
+      if (obj.id) {
+        try {
+          await updatePaymentBySession(obj.id, {
+            status: "succeeded",
+            stripe_payment_intent: obj.payment_intent || null,
+            stripe_customer_email: obj.customer_email || null,
+          });
+        } catch (err) {
+          console.error("[stripe] failed to mark payment succeeded", err);
+        }
+      }
+      // TODO: send WhatsApp confirmation to the customer.
       break;
     }
     case "payment_intent.succeeded": {
@@ -35,8 +51,20 @@ export async function POST(req: NextRequest) {
       break;
     }
     case "charge.refunded": {
-      const obj = event.data?.object || {};
-      console.log("[stripe] charge.refunded", obj.id);
+      const obj = (event.data?.object || {}) as { id?: string; payment_intent?: string };
+      if (obj.payment_intent) {
+        // Best-effort: mark by payment intent if session id unknown.
+        try {
+          const { createServiceRoleClient } = await import("@/lib/supabase/serviceRole");
+          const supabase = createServiceRoleClient();
+          await supabase
+            .from("payments")
+            .update({ status: "refunded", updated_at: new Date().toISOString() })
+            .eq("stripe_payment_intent", obj.payment_intent);
+        } catch (err) {
+          console.error("[stripe] failed to mark payment refunded", err);
+        }
+      }
       break;
     }
     default:

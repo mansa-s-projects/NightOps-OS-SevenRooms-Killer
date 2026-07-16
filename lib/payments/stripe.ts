@@ -1,5 +1,6 @@
 import "server-only";
 import * as crypto from "crypto";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 /**
  * Stripe integration without the SDK (keeps the dependency surface small).
@@ -19,8 +20,11 @@ const SECRET_KEY = (process.env.STRIPE_SECRET_KEY || "").trim();
 const WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || "").trim();
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:5173";
 
+// Keys that are clearly placeholders rather than real Stripe secrets.
+const PLACEHOLDER_KEYS = new Set(["sk_test_...", "sk_live_...", "sk_test", "sk_live", ""]);
+
 export function isStripeConfigured(): boolean {
-  return Boolean(SECRET_KEY);
+  return Boolean(SECRET_KEY) && !PLACEHOLDER_KEYS.has(SECRET_KEY);
 }
 
 function authHeader(): Record<string, string> {
@@ -80,6 +84,68 @@ export async function createCheckoutSession(opts: CheckoutOptions): Promise<{ ur
     throw new Error(`Stripe checkout failed: ${data.error?.message || res.status}`);
   }
   return { id: data.id, url: data.url };
+}
+
+export interface PaymentRecord {
+  id?: string;
+  user_id?: string | null;
+  organization_id?: string | null;
+  venue_id?: string | null;
+  amount: number;
+  currency: string;
+  description?: string | null;
+  status: "pending" | "succeeded" | "failed" | "refunded" | "cancelled";
+  stripe_session_id?: string | null;
+  stripe_payment_intent?: string | null;
+  stripe_customer_email?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * Persist a payment row (service role — bypasses RLS for writes).
+ */
+export async function recordPayment(p: PaymentRecord) {
+  const supabase = createServiceRoleClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .insert({
+      user_id: p.user_id ?? null,
+      organization_id: p.organization_id ?? null,
+      venue_id: p.venue_id ?? null,
+      amount: p.amount,
+      currency: p.currency,
+      description: p.description ?? null,
+      status: p.status,
+      stripe_session_id: p.stripe_session_id ?? null,
+      stripe_payment_intent: p.stripe_payment_intent ?? null,
+      stripe_customer_email: p.stripe_customer_email ?? null,
+      metadata: p.metadata ?? {},
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`Failed to record payment: ${error.message}`);
+  return data.id as string;
+}
+
+/**
+ * Update an existing payment row by Stripe session id (used by the webhook).
+ */
+export async function updatePaymentBySession(
+  sessionId: string,
+  patch: Partial<PaymentRecord>
+) {
+  const supabase = createServiceRoleClient();
+  const { error } = await supabase
+    .from("payments")
+    .update({
+      status: patch.status,
+      stripe_payment_intent: patch.stripe_payment_intent ?? undefined,
+      stripe_customer_email: patch.stripe_customer_email ?? undefined,
+      metadata: patch.metadata ?? undefined,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("stripe_session_id", sessionId);
+  if (error) throw new Error(`Failed to update payment: ${error.message}`);
 }
 
 /**

@@ -66,6 +66,25 @@ export default async function GatewayPage() {
           </div>
         </div>
 
+        {/* Billing & Payments Card */}
+        <div className="mb-12 p-6 bg-gray-800 rounded-lg border border-gray-700 hover:border-[#d8aa55] transition-colors">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold mb-2">Billing &amp; Payments</h2>
+              <p className="text-gray-400 text-sm">
+                Collect minimum spends and pre-payments via Stripe
+              </p>
+            </div>
+            <Link
+              href="/owner/billing"
+              className="px-4 py-2 rounded font-medium transition-colors"
+              style={{ backgroundColor: "#d8aa55", color: "#000" }}
+            >
+              Open
+            </Link>
+          </div>
+        </div>
+
         {/* Venue Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {venues?.map((venue: any) => {
