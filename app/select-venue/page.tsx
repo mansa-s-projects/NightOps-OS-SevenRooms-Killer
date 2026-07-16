@@ -38,13 +38,6 @@ const VENUE_ACCENTS: Record<string, string> = {
   "black-tape": "#c9cbd0",
 };
 
-// Live operational snapshot per venue (matches the command-network reference).
-const VENUE_LIVE_STATS: Record<string, { guests: number; staff: number; capacity: number }> = {
-  ora: { guests: 187, staff: 24, capacity: 85 },
-  avenue: { guests: 142, staff: 18, capacity: 72 },
-  "black-tape": { guests: 96, staff: 14, capacity: 64 },
-};
-
 const DEV_FALLBACK_VENUES: VenueData[] = [
   {
     slug: "ora",
@@ -118,11 +111,11 @@ export default async function SelectVenuePage() {
     }
   }
 
-  const venueDetails = await Promise.all(
+  const venueDetails: (VenueData | null)[] = await Promise.all(
     allowedSlugs.map(async (slug) => {
       const { data: venue } = await serviceRole
         .from("venues")
-        .select("id, name, slug, branding, status")
+        .select("id, name, slug, branding, max_capacity, live_guests, live_staff")
         .eq("slug", slug)
         .single();
 
@@ -133,19 +126,20 @@ export default async function SelectVenuePage() {
       const location = VENUE_LOCATIONS[slug];
       const bgImage = VENUE_BACKGROUNDS[slug];
 
-      const status = venue.status === "active" || venue.status === null || venue.status === undefined
-        ? "LIVE" as const
-        : "CLOSED" as const;
+      const maxCap = venue.max_capacity ?? 0;
+      const liveGuests = venue.live_guests ?? 0;
+      const liveStaff = venue.live_staff ?? 0;
+      const capacityPct = maxCap > 0 ? Math.round((liveGuests / maxCap) * 100) : 0;
 
       return {
         slug: venue.slug,
         name: venue.name,
         displayName: branding?.displayName || brandConfig?.name || venue.name,
         subtitle: location?.subtitle || "",
-        status,
-        guests: VENUE_LIVE_STATS[slug]?.guests ?? 120,
-        staff: VENUE_LIVE_STATS[slug]?.staff ?? 12,
-        capacity: VENUE_LIVE_STATS[slug]?.capacity ?? 70,
+        status: "LIVE",
+        guests: liveGuests,
+        staff: liveStaff,
+        capacity: capacityPct,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
       } satisfies VenueData;
@@ -198,9 +192,9 @@ export default async function SelectVenuePage() {
           </div>
         </header>
 
-        {/* ── Hero Section ── */}
-        <div style={{ padding: "40px clamp(24px,4vw,72px) 0" }}>
-          <h2 className="text-[clamp(22px,2.4vw,32px)] font-semibold tracking-[0.04em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_18px_rgba(217,173,97,0.18)]">
+        {/* ── Hero Section (centered) ── */}
+        <div className="text-center" style={{ padding: "44px clamp(24px,4vw,72px) 0" }}>
+          <h2 className="text-[clamp(26px,3vw,40px)] font-semibold tracking-[0.06em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_20px_rgba(217,173,97,0.2)]">
             SELECT VENUE
           </h2>
         </div>

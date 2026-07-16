@@ -198,7 +198,7 @@ export async function resolvePostLoginDestination(userId: string): Promise<strin
     .single();
 
   if (profile?.is_platform_owner) {
-    return "/owner/gateway";
+    return "/select-venue";
   }
 
   // Check for suspension
