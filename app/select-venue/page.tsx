@@ -18,6 +18,7 @@ interface VenueData {
   capacity: number;
   accent: string;
   backgroundImage: string | null;
+  heroImage: string | null;
 }
 
 const VENUE_LOCATIONS: Record<string, { subtitle: string }> = {
@@ -30,6 +31,14 @@ const VENUE_BACKGROUNDS: Record<string, string> = {
   ora: "/logos/venues/ora.webp.png",
   avenue: "/logos/venues/avenue.webp.png",
   "black-tape": "/logos/venues/tape.webp.png",
+};
+
+// Shared nightlife atmosphere scene; per-venue accent tint differentiates the cards.
+// Drop real per-venue photos in /logos/Venue_Picker/ and map each slug here.
+const VENUE_HEROES: Record<string, string> = {
+  ora: "/logos/Venue_Picker/venue-picker-unified.png",
+  avenue: "/logos/Venue_Picker/venue-picker-unified.png",
+  "black-tape": "/logos/Venue_Picker/venue-picker-unified.png",
 };
 
 const VENUE_ACCENTS: Record<string, string> = {
@@ -57,6 +66,7 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 85,
     accent: "#d9ad61",
     backgroundImage: "/logos/venues/ora.webp.png",
+    heroImage: VENUE_HEROES.ora,
   },
   {
     slug: "avenue",
@@ -69,6 +79,7 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 72,
     accent: "#d64949",
     backgroundImage: "/logos/venues/avenue.webp.png",
+    heroImage: VENUE_HEROES.avenue,
   },
   {
     slug: "black-tape",
@@ -81,6 +92,7 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 64,
     accent: "#c9cbd0",
     backgroundImage: "/logos/venues/tape.webp.png",
+    heroImage: VENUE_HEROES["black-tape"],
   },
 ];
 
@@ -148,6 +160,7 @@ export default async function SelectVenuePage() {
         capacity: VENUE_LIVE_STATS[slug]?.capacity ?? 70,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
+        heroImage: VENUE_HEROES[slug] || null,
       } satisfies VenueData;
     })
   );
