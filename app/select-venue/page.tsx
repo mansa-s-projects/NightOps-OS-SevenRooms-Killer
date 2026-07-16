@@ -160,13 +160,20 @@ export default async function SelectVenuePage() {
 
   return (
     <main className="min-h-screen text-white select-none" style={{ backgroundColor: "#070808" }}>
-      {/* Premium background layers (clean dark + faint grid — no venue mockup image) */}
+      {/* Premium background design: ambient venue glows + grid + vignette */}
       <div className="fixed inset-0 pointer-events-none" aria-hidden="true">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(216,170,85,0.05),transparent_55%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_0%_100%,rgba(214,73,73,0.04),transparent_50%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_100%_100%,rgba(201,203,208,0.04),transparent_50%)]" />
-        <div className="absolute inset-0 opacity-[0.02]" style={{ backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 1px,white 1px,white 2px),repeating-linear-gradient(90deg,transparent,transparent 1px,white 1px,white 2px)", backgroundSize: "46px 46px" }} />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070808] via-transparent to-[#070808]" />
+        {/* Base */}
+        <div className="absolute inset-0 bg-[#060708]" />
+        {/* Large ambient color glows (venue accents) */}
+        <div className="absolute -top-40 -left-32 w-[46rem] h-[46rem] rounded-full blur-[140px]" style={{ background: "radial-gradient(circle, rgba(217,173,97,0.16), transparent 70%)" }} />
+        <div className="absolute -bottom-48 left-1/3 w-[42rem] h-[42rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(214,73,73,0.13), transparent 70%)" }} />
+        <div className="absolute -top-32 right-[-8rem] w-[44rem] h-[44rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(201,203,208,0.10), transparent 70%)" }} />
+        {/* Faint blueprint grid */}
+        <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.6) 1px,transparent 1px)", backgroundSize: "54px 54px" }} />
+        {/* Diagonal sheen */}
+        <div className="absolute inset-0 opacity-[0.04]" style={{ background: "repeating-linear-gradient(135deg, transparent, transparent 22px, rgba(255,255,255,0.5) 23px, transparent 24px)" }} />
+        {/* Vignette */}
+        <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,0.55) 100%)" }} />
       </div>
 
       {/* Content */}
@@ -192,8 +199,8 @@ export default async function SelectVenuePage() {
         </header>
 
         {/* ── Hero Section ── */}
-        <div style={{ padding: "44px clamp(24px,4vw,72px) 0" }}>
-          <h2 className="text-[clamp(34px,4vw,56px)] font-bold tracking-[-0.03em] text-[#d9ad61] leading-[0.95] drop-shadow-[0_2px_24px_rgba(217,173,97,0.22)]">
+        <div style={{ padding: "40px clamp(24px,4vw,72px) 0" }}>
+          <h2 className="text-[clamp(22px,2.4vw,32px)] font-semibold tracking-[0.04em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_18px_rgba(217,173,97,0.18)]">
             SELECT VENUE
           </h2>
         </div>
