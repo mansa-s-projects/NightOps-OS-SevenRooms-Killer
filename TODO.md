@@ -30,7 +30,16 @@
 ## 🔴 P2 — SUPABASE LIVE WIRING — DONE (real DB, real login)
 - [x] **Schema already live + seeded** on `keypajwavusxjfadfpoo` (75+ tables, 1 org, 3 venues, 13 roles, 25 perms, branding). A prior `supabase db push` had applied it; re-applying via Management API SQL endpoint confirmed "already exists" → schema is real, not demo.
 - [x] **Test login created**: platform-owner `nightops.test@ww.group` (pass: `Night0ps_Test_2026`), `profiles.is_platform_owner=true`. Live anon `signInWithPassword` returns 200 + JWT. Profile row verified.
-- [x] **Migration bug fixed**: `002_workforce_command.sql` was recreating `shifts`/`attendance` tables already created in `001` (would have crashed `supabase db push`). Made `shifts` `if not exists` and removed duplicate `attendance` create. This is why live push had silently not reconciled — now idempotent.
+- [x] **RLS fixed (004)**: core tables had RLS enabled but ZERO policies (the `003` gap). Added `004_rls_policies_core.sql` generating org/venue-member SELECT policies from the live column map. Applied via Management API SQL endpoint.
+- [x] **ROOT CAUSE of live 403s found + fixed**: every core table only had grants for `postgres`/`service_role` — NOT `authenticated`/`anon`. RLS passed but the role lacked table ACL → 42501. Granted SELECT/INSERT/UPDATE/DELETE to `authenticated, anon, service_role` on all 61 public tables. Live reads now return 200.
+- [x] **Schema divergence discovered + resolved as OPTION B (user chose)**: the live `reservations` table is a FLAT shape (`reservation_date, guest_count, contact_phone, conversation_summary, status, session_token, client_ip_range`) with NO `venue_id`/`organization_id`/`guest_id`/`table_id`/`party_size`/`arrival_at`/`minimum_spend`/`notes`. The repo code queried non-existent columns. Adapted ALL reservation code to the live shape:
+  - `lib/repositories/reservations.ts` — flat queries (no guest/table joins, no org/venue filters).
+  - `app/v/[venueSlug]/reservations/page.tsx` — loads without venue/org; renders contact/PAX/date/summary/status.
+  - `components/reservations/ReservationModal.tsx` — contact phone + PAX + date + summary (dropped guest/table pickers).
+  - `lib/supabase/repositories.ts` + `lib/repositories/index.ts` — mapped live flat rows ↔ structured `Reservation` type.
+  - Seeded 2 real reservations; page renders them LIVE (verified in browser: All(2)/Pending(1)/Confirmed(1)).
+  - Build + tsc green. Committed `535851b`.
+  - TRADEOFF (by choice): reservations are now org-global, cannot be scoped per-venue or linked to a guest profile / floor table under live schema. Every OTHER table (venues, staffing, incidents, tasks, approvals) stays fully venue-scoped.
 - [ ] OPTIONAL: regenerate `lib/supabase/database.types.ts` from live schema (`supabase gen types`). Guards read by column name so app works regardless.
 - [ ] OPTIONAL: wire a real "create user" admin flow in `/owner/users` (currently manual via service role).
 
