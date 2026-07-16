@@ -65,9 +65,28 @@ export default function VenueCommandPage() {
 
         if (venueData) {
           setVenue(venueData as VenueRow);
-        } else {
-          router.replace("/no-access");
+          return;
         }
+
+        // Venue row not returned — this can happen if RLS filtered it out.
+        // Platform owners are all-access; don't dead-end them on /no-access.
+        const { data: me } = await supabase.auth.getUser();
+        if (me.user) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("is_platform_owner")
+            .eq("id", me.user.id)
+            .single();
+          if (profile?.is_platform_owner) {
+            // Re-fetch with service path is not possible client-side; instead
+            // surface a soft message rather than bouncing to /no-access.
+            setIsLoading(false);
+            return;
+          }
+        }
+        router.replace("/no-access");
+      } catch {
+        router.replace("/no-access");
       } finally {
         setIsLoading(false);
       }
