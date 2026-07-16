@@ -11,6 +11,7 @@ import { VenuePulse } from "@/components/command/VenuePulse";
 import { ActionQueue } from "@/components/command/ActionQueue";
 import { VipArrivalRunway } from "@/components/command/VipArrivalRunway";
 import { StaffDeployment } from "@/components/command/StaffDeployment";
+import { ConciergePanel } from "@/components/command/ConciergePanel";
 
 const money = (n: number) => `AED ${new Intl.NumberFormat("en-US").format(n)}`;
 
@@ -148,6 +149,21 @@ export default function VenueCommandPage() {
             <ActionQueue act={act} />
             <VipArrivalRunway act={act} />
             <StaffDeployment act={act} />
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-4">
+            <div className="xl:col-span-1 h-[520px]">
+              <ConciergePanel accent={accentColor} />
+            </div>
+            <div className="xl:col-span-3 rounded-2xl border border-white/8 bg-[#0b0d0e] p-6 text-gray-400">
+              <h3 className="mb-2 text-sm font-semibold text-white">Operations Brief</h3>
+              <p className="text-sm leading-relaxed">
+                Use the NightOps Concierge to summarize VIP arrivals, flag staffing gaps,
+                resolve reservation conflicts, and draft floor-host briefs in real time.
+                Connect a live venue data feed in <code className="text-[#d8aa55]">lib/ai/concierge.ts</code>{" "}
+                to ground replies in your actual reservations, guests, and workforce.
+              </p>
+            </div>
           </div>
         </div>
       </section>

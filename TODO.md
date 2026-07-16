@@ -34,16 +34,20 @@
 - [ ] Flip app off demo-data fallback for live env (gate on `NEXT_PUBLIC_SUPABASE_URL` present) — verify a real reservation/guest write round-trips.
 - [ ] Add DB types regen to `package.json` (supabase gen types → lib/supabase/database.types.ts) and confirm it matches current schema.
 
-## 🟠 P3 — AI CONVERSATIONAL CONCIERGE (memory: explicit next priority, NOT started)
-- [ ] OpenRouter SDK is configured (OPENROUTER_API_KEY set) but **zero code consumes it** — only a stray `app/chatgpt-auth.ts` reference.
-- [ ] Build `lib/ai/concierge.ts`: OpenRouter client + streaming chat against a venue/system context.
-- [ ] Add `/api/concierge` route (server-side, key protected, rate-limited).
-- [ ] Wire a concierge UI panel into the command center or owner gateway.
-- [ ] Add guardrails: system prompt scope, no PII leakage, fallback to demo when key absent.
+## 🟠 P3 — AI CONVERSATIONAL CONCIERGE — CODE DONE, NEEDS REAL KEY
+- [x] `lib/ai/concierge.ts` — OpenRouter client, streaming + one-shot, scoped system prompt, key trimmed, rate-limited.
+- [x] `app/api/concierge/route.ts` — POST streaming SSE endpoint, validates messages, rate-limits.
+- [x] `components/command/ConciergePanel.tsx` — streaming chat UI with suggestions, mounted in `command/page.tsx` command grid.
+- [ ] **BLOCKER**: `.env.local` `OPENROUTER_API_KEY` is the placeholder `your-openrouter-key`. Put the real key to activate. Verifyed 401 until then.
+- [ ] Optional: ground replies in live venue data (reservations/guests/workforce) — pass context into `buildMessages`.
 
-## 🟡 P4 — PAYMENTS & MESSAGING (keys set, no implementation found)
-- [ ] **Stripe**: only table-component references exist, no checkout/payment intent. Implement `lib/payments/stripe.ts` + webhook handler (`STRIPE_WEBHOOK_SECRET` present). Connect to marketplace/billing.
-- [ ] **WhatsApp**: `WHATSAPP_*` keys set, no code path. Build notification sender (`lib/messaging/whatsapp.ts`) for guest/VIP alerts.
+## 🟡 P4 — PAYMENTS & MESSAGING — CODE DONE, NEEDS REAL KEYS
+- [x] `lib/payments/stripe.ts` — REST checkout session + webhook signature verify (no SDK needed).
+- [x] `app/api/payments/checkout/route.ts` + `app/api/payments/webhook/route.ts` — wired + rate-limited.
+- [x] `lib/messaging/whatsapp.ts` — text + template send via Meta Graph API.
+- [x] `app/api/notify/whatsapp/route.ts` — wired + rate-limited.
+- [ ] **BLOCKER**: `.env.local` secrets are placeholders — `STRIPE_SECRET_KEY`=`sk_tes…` (truncated), `WHATSAPP_ACCESS_TOKEN`=`your-access-token`, etc. Replace with real test/live keys.
+- [ ] Wire checkout "Pay" button into billing/marketplace UI; handle webhook events (mark paid, send WhatsApp confirm).
 
 ## 🟢 P5 — HARDENING & QA
 - [ ] Write/extend tests: repository fallback + multi-tenancy isolation (org_id/venue_id) is currently under-tested.
