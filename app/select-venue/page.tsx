@@ -4,7 +4,6 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { resolveVenueBranding } from "@/lib/branding/resolve";
 import { GROUP_BRAND, getVenueBrand } from "@/lib/config/brand";
 import { VenuePickerCard } from "@/components/select-venue/VenuePickerCard";
-import Image from "next/image";
 
 export const dynamic = "force-dynamic";
 
@@ -161,34 +160,26 @@ export default async function SelectVenuePage() {
 
   return (
     <main className="min-h-screen text-white select-none" style={{ backgroundColor: "#070808" }}>
-      {/* Premium background layers */}
+      {/* Premium background: real venue-picker texture + legibility layers */}
       <div className="fixed inset-0 pointer-events-none" aria-hidden="true">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(216,170,85,0.04),transparent_60%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_0%_100%,rgba(214,73,73,0.03),transparent_50%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_100%_100%,rgba(201,203,208,0.03),transparent_50%)]" />
-        <div className="absolute inset-0 opacity-[0.015]" style={{ backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 1px,white 1px,white 2px),repeating-linear-gradient(90deg,transparent,transparent 1px,white 1px,white 2px)", backgroundSize: "48px 48px" }} />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070808] via-transparent to-[#070808]" />
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: "url('/logos/Venue_Picker/venue-picker-background.webp')" }}
+        />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(216,170,85,0.05),transparent_55%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_0%_100%,rgba(214,73,73,0.04),transparent_50%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_100%_100%,rgba(201,203,208,0.04),transparent_50%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070808]/85 via-[#070808]/55 to-[#070808]/90" />
       </div>
 
       {/* Content */}
       <div className="relative z-10 mx-auto" style={{ maxWidth: "1600px" }}>
-        {/* ── Premium Compact Header ── */}
+        {/* ── Compact Header ── */}
         <header className="flex items-center justify-between" style={{ padding: "28px clamp(24px,4vw,72px) 0" }}>
-          <div className="flex items-center gap-4">
-            <div className="relative flex-shrink-0 w-[46px] h-[46px]">
-              <Image
-                src="/logos/Main/ww-logo-transparent-3d.png"
-                alt="NightOps OS"
-                fill
-                className="object-contain"
-                priority
-                unoptimized
-              />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-[0.08em] text-white leading-tight">NIGHTOPS OS</h1>
-              <p className="text-[10px] tracking-[0.22em] text-gray-500 uppercase mt-0.5">Select Command Venue</p>
-            </div>
+          <div className="flex items-center">
+            <span className="text-2xl font-bold tracking-[0.04em] text-[#d9ad61] leading-none drop-shadow-[0_2px_14px_rgba(217,173,97,0.22)]">
+              W&amp;W
+            </span>
           </div>
 
           {/* Right section */}
