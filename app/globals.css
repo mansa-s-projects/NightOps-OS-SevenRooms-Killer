@@ -1201,3 +1201,191 @@
 @media(max-width:760px){.app-shell{flex-direction:column}.sidebar{position:fixed;bottom:0;right:0;top:auto;left:0;width:100%;height:60px;flex-direction:row;border-top:1px solid var(--line);border-right:none;z-index:10;overflow-x:auto}.brand,.venue-picker,.sidebar-foot{display:none}.sidebar nav{padding:5px;display:flex;width:100%;overflow-x:auto;overflow-y:hidden}.sidebar nav button{min-width:70px;flex-direction:column;gap:2px;font-size:6px;text-align:center}.sidebar nav button:nth-child(n+7){display:none}.sidebar nav button span{font-size:15px}.workspace{padding-bottom:60px}.workspace>header{height:65px;padding:0 14px}.workspace h1{font-size:16px}.header-actions .primary{font-size:0;width:36px;padding:0}.header-actions .primary::after{content:"+";font-size:16px}.page{padding:12px}.metric-grid{grid-template-columns:1fr 1fr}.metric{min-height:95px;padding:13px}.metric strong{font-size:19px}.command-grid,.approval-layout{grid-template-columns:1fr}.staff-board,.incident-grid,.settings-grid{grid-template-columns:1fr}.vip-table{overflow-x:auto}.vip-table>div{min-width:650px}.calendar{overflow-x:auto}.calendar>div{min-width:760px}.floor-map{padding:120px 15px 80px}.tables{grid-template-columns:repeat(4,1fr);gap:7px}.data-card{overflow-x:auto}.data-table,.data-filters{min-width:850px}.white-label-hero{padding:30px 20px;display:block}.brand-stack{margin-top:30px;width:100%}.drawer{width:100%}.approval{grid-template-columns:38px 1fr}.approval>strong,.approval-actions{grid-column:2}.social-list>div{grid-template-columns:30px 1fr 70px}.social-list>div>strong:nth-of-type(2),.social-list em{display:none}}
 /* Mobile: 480px and below - Enhanced Touch Targets */
 @media(max-width:480px){.workspace>header{height:56px}.toolbar>button,.primary,.icon-btn{min-height:44px}.sidebar nav button{min-height:44px}.data-filters input,.data-filters select,.form input{min-height:44px}.icon-btn{width:44px}.page{padding:8px 10px 50px}}
+
+/* ===== Login Page (W&W Lounge) ===== */
+.login-page {
+  position: relative;
+  min-height: 100svh;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #020b0f;
+}
+
+.login-background {
+  position: absolute;
+  inset: -3%;
+  z-index: -3;
+
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(1, 8, 11, 0.04) 0%,
+      rgba(1, 8, 11, 0.12) 48%,
+      rgba(1, 8, 11, 0.48) 100%
+    ),
+    url("/W_W/ww-login-background-clean.png");
+
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+
+  transform: translate3d(0, 0, 0) scale(1.04);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.login-light {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+
+  background:
+    radial-gradient(
+      circle at 27% 20%,
+      rgba(69, 110, 122, 0.15),
+      transparent 34%
+    ),
+    radial-gradient(
+      circle at 18% 78%,
+      rgba(197, 144, 67, 0.12),
+      transparent 28%
+    );
+}
+
+.login-layout {
+  position: relative;
+  z-index: 1;
+
+  width: min(1480px, calc(100% - 80px));
+  min-height: 100svh;
+  margin: 0 auto;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 440px);
+  align-items: center;
+  gap: clamp(60px, 8vw, 150px);
+
+  padding-block: 48px;
+
+  transform: none;
+  perspective: none;
+  transform-style: flat;
+}
+
+.brand-panel {
+  width: min(720px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.brand-logo {
+  display: block;
+  width: clamp(430px, 46vw, 690px);
+  height: auto;
+  object-fit: contain;
+
+  transform: none;
+  filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.4));
+}
+
+.brand-copy {
+  width: min(540px, 100%);
+  margin-top: clamp(30px, 5vh, 70px);
+  margin-left: clamp(20px, 5vw, 100px);
+}
+
+.brand-copy p {
+  margin: 0 0 14px;
+  font-family: "Arial Narrow", Arial, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  color: #d8aa55;
+}
+
+.brand-copy h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(22px, 2.4vw, 34px);
+  line-height: 1.32;
+  color: #f2f2ed;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
+}
+
+.login-card-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+
+  transform: none;
+  perspective: none;
+}
+
+.login-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  min-height: 560px;
+  overflow: hidden;
+  border-radius: 2rem;
+  border: 1px solid rgba(215, 173, 97, 0.55);
+  padding: 2.5rem;
+  box-shadow:
+    0 32px 100px rgba(0, 0, 0, 0.82),
+    inset 0 1px 0 rgba(255, 240, 205, 0.14);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+
+  transform: none !important;
+  scale: 1 !important;
+}
+
+@media (max-width: 1100px) {
+  .login-layout {
+    width: min(100% - 48px, 920px);
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 390px);
+    gap: 40px;
+  }
+
+  .brand-logo {
+    width: clamp(340px, 45vw, 520px);
+  }
+
+  .brand-copy {
+    margin-left: 30px;
+  }
+}
+
+@media (max-width: 820px) {
+  .login-page {
+    overflow-y: auto;
+  }
+
+  .login-layout {
+    min-height: 100svh;
+    width: min(100% - 32px, 560px);
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding-block: 48px;
+  }
+
+  .brand-panel {
+    align-items: center;
+    text-align: center;
+  }
+
+  .brand-logo {
+    width: min(480px, 88vw);
+  }
+
+  .brand-copy {
+    margin: 20px auto 0;
+  }
+
+  .login-card-wrapper {
+    justify-content: center;
+  }
+}
