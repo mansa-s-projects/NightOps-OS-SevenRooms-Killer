@@ -18,7 +18,6 @@ interface VenueData {
   capacity: number;
   accent: string;
   backgroundImage: string | null;
-  heroImage: string | null;
 }
 
 const VENUE_LOCATIONS: Record<string, { subtitle: string }> = {
@@ -31,14 +30,6 @@ const VENUE_BACKGROUNDS: Record<string, string> = {
   ora: "/logos/venues/ora.webp.png",
   avenue: "/logos/venues/avenue.webp.png",
   "black-tape": "/logos/venues/tape.webp.png",
-};
-
-// Shared nightlife atmosphere scene; per-venue accent tint differentiates the cards.
-// Drop real per-venue photos in /logos/Venue_Picker/ and map each slug here.
-const VENUE_HEROES: Record<string, string> = {
-  ora: "/logos/Venue_Picker/venue-picker-unified.png",
-  avenue: "/logos/Venue_Picker/venue-picker-unified.png",
-  "black-tape": "/logos/Venue_Picker/venue-picker-unified.png",
 };
 
 const VENUE_ACCENTS: Record<string, string> = {
@@ -66,7 +57,6 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 85,
     accent: "#d9ad61",
     backgroundImage: "/logos/venues/ora.webp.png",
-    heroImage: VENUE_HEROES.ora,
   },
   {
     slug: "avenue",
@@ -79,7 +69,6 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 72,
     accent: "#d64949",
     backgroundImage: "/logos/venues/avenue.webp.png",
-    heroImage: VENUE_HEROES.avenue,
   },
   {
     slug: "black-tape",
@@ -92,7 +81,6 @@ const DEV_FALLBACK_VENUES: VenueData[] = [
     capacity: 64,
     accent: "#c9cbd0",
     backgroundImage: "/logos/venues/tape.webp.png",
-    heroImage: VENUE_HEROES["black-tape"],
   },
 ];
 
@@ -160,7 +148,6 @@ export default async function SelectVenuePage() {
         capacity: VENUE_LIVE_STATS[slug]?.capacity ?? 70,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
-        heroImage: VENUE_HEROES[slug] || null,
       } satisfies VenueData;
     })
   );
@@ -173,16 +160,13 @@ export default async function SelectVenuePage() {
 
   return (
     <main className="min-h-screen text-white select-none" style={{ backgroundColor: "#070808" }}>
-      {/* Premium background: real venue-picker texture + legibility layers */}
+      {/* Premium background layers (clean dark + faint grid — no venue mockup image) */}
       <div className="fixed inset-0 pointer-events-none" aria-hidden="true">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/logos/Venue_Picker/venue-picker-background.webp')" }}
-        />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(216,170,85,0.05),transparent_55%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_0%_100%,rgba(214,73,73,0.04),transparent_50%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_100%_100%,rgba(201,203,208,0.04),transparent_50%)]" />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070808]/85 via-[#070808]/55 to-[#070808]/90" />
+        <div className="absolute inset-0 opacity-[0.02]" style={{ backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 1px,white 1px,white 2px),repeating-linear-gradient(90deg,transparent,transparent 1px,white 1px,white 2px)", backgroundSize: "46px 46px" }} />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070808] via-transparent to-[#070808]" />
       </div>
 
       {/* Content */}
