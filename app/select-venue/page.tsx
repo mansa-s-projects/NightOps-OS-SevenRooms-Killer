@@ -172,13 +172,7 @@ export default async function SelectVenuePage() {
       {/* Content */}
       <div className="relative z-10 mx-auto" style={{ maxWidth: "1600px" }}>
         {/* ── Compact Header ── */}
-        <header className="flex items-center justify-between" style={{ padding: "28px clamp(24px,4vw,72px) 0" }}>
-          <div className="flex items-center">
-            <span className="text-2xl font-bold tracking-[0.04em] text-[#d9ad61] leading-none drop-shadow-[0_2px_14px_rgba(217,173,97,0.22)]">
-              W&amp;W
-            </span>
-          </div>
-
+        <header className="flex items-center justify-end" style={{ padding: "28px clamp(24px,4vw,72px) 0" }}>
           {/* Right section */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5">
@@ -198,16 +192,10 @@ export default async function SelectVenuePage() {
         </header>
 
         {/* ── Hero Section ── */}
-        <div style={{ padding: "36px clamp(24px,4vw,72px) 0" }}>
-          <p className="text-[10px] tracking-[0.28em] text-emerald-400/70 font-semibold mb-2">
-            MULTI-VENUE COMMAND NETWORK
-          </p>
-          <h2 className="text-[clamp(28px,3.4vw,44px)] font-bold tracking-[-0.02em] text-[#d9ad61] leading-tight drop-shadow-[0_2px_20px_rgba(217,173,97,0.18)]">
+        <div style={{ padding: "44px clamp(24px,4vw,72px) 0" }}>
+          <h2 className="text-[clamp(34px,4vw,56px)] font-bold tracking-[-0.03em] text-[#d9ad61] leading-[0.95] drop-shadow-[0_2px_24px_rgba(217,173,97,0.22)]">
             SELECT VENUE
           </h2>
-          <p className="mt-2 text-sm text-gray-400 max-w-xl leading-relaxed">
-            Choose a venue to enter live operations.
-          </p>
         </div>
 
         {/* ── Vehicle Grid ── */}
