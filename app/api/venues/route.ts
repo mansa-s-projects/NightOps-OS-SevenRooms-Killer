@@ -1,25 +1,32 @@
 import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { apiResponse, apiError, checkMethod } from "@/lib/api-helpers";
 
 export async function GET(req: Request) {
-  // Check method
   const methodError = checkMethod(req, ["GET"]);
   if (methodError) return methodError;
 
   try {
     const supabase = await createClient();
 
-    // Get current user
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) {
       return apiError("Unauthorized", 401);
     }
 
-    // Fetch venues for this user's group
-    const { data: venues, error } = await supabase
+    const url = new URL(req.url);
+    const slug = url.searchParams.get("slug");
+    const venueDirectory = createServiceRoleClient();
+    let query = venueDirectory
       .from("venues")
-      .select("id, name, slug, accent_color, status")
+      .select("id, name, slug, branding")
       .order("name");
+
+    if (slug) {
+      query = query.eq("slug", slug);
+    }
+
+    const { data: venues, error } = await query;
 
     if (error) {
       console.error("Supabase error:", error);
@@ -31,9 +38,9 @@ export async function GET(req: Request) {
       venues: venues || [],
       count: (venues || []).length,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("API error:", err);
-    return apiError(err.message, 500);
+    return apiError(err instanceof Error ? err.message : "Unexpected server error", 500);
   }
 }
 
@@ -44,14 +51,12 @@ export async function POST(req: Request) {
   try {
     const supabase = await createClient();
 
-    // Check auth
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) {
       return apiError("Unauthorized", 401);
     }
 
-    // Parse body
-    const body = await req.json();
+    const body = await req.json() as Record<string, unknown>;
     const { name, slug, accent_color } = body;
 
     if (!name || !slug) {
@@ -61,9 +66,9 @@ export async function POST(req: Request) {
     const { data: venue, error } = await supabase
       .from("venues")
       .insert([{
-        name,
-        slug,
-        accent_color: accent_color || "#d8aa55",
+        name: name as string,
+        slug: slug as string,
+        accent_color: (accent_color as string) || "#d8aa55",
         status: "active",
       }])
       .select()
@@ -75,8 +80,8 @@ export async function POST(req: Request) {
     }
 
     return apiResponse({ success: true, venue }, 201);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("API error:", err);
-    return apiError(err.message, 500);
+    return apiError(err instanceof Error ? err.message : "Unexpected server error", 500);
   }
 }

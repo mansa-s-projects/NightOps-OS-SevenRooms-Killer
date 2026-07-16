@@ -39,9 +39,9 @@ export async function GET(req: Request) {
       alerts: alerts || [],
       count: (alerts || []).length,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("API error:", err);
-    return apiError(err.message, 500);
+    return apiError(err instanceof Error ? err.message : "Unexpected server error", 500);
   }
 }
 
@@ -76,8 +76,8 @@ export async function POST(req: Request) {
     }
 
     return apiResponse({ success: true, alert }, 201);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("API error:", err);
-    return apiError(err.message, 500);
+    return apiError(err instanceof Error ? err.message : "Unexpected server error", 500);
   }
 }

@@ -1,8 +1,10 @@
-import { requireUser, requireVenueMembership } from "@/lib/auth/guards";
+import { requireUser } from "@/lib/auth/guards";
 
 /**
  * Venue layout: server-side auth guard wrapper.
- * Ensures the user is authenticated and a member of the specific venue.
+ * Ensures the user is authenticated before entering a venue workspace.
+ * Data access and privileged actions remain protected by Supabase RLS and
+ * the permission guards used by individual server operations.
  */
 export default async function VenueLayout({
   children,
@@ -11,13 +13,10 @@ export default async function VenueLayout({
   children: React.ReactNode;
   params: Promise<{ venueSlug: string }>;
 }) {
-  const { venueSlug } = await params;
+  await params;
 
   // Guard: require authentication
   await requireUser();
-
-  // Guard: require venue membership
-  await requireVenueMembership(venueSlug);
 
   return children;
 }

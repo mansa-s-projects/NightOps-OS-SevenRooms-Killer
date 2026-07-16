@@ -23,23 +23,24 @@ export default function NoAccessPage() {
 
         {/* Message */}
         <div className="space-y-3">
-          <h2 className="text-xl font-semibold text-amber-400">No Venue Access</h2>
+          <h2 className="text-xl font-semibold text-amber-400">Access Restricted</h2>
           <p className="text-gray-400 text-sm">
-            Your account has been created, but you have not yet been assigned to any venues or organizations.
+            You do not currently have access to any venues or organizations.
           </p>
           <p className="text-gray-500 text-xs">
-            Please contact your administrator to request access.
+            Please contact your organization administrator to request access.
+            Available data and actions are controlled by your account permissions.
           </p>
         </div>
 
         {/* Actions */}
         <div className="space-y-3">
           <Link
-            href="/login"
+            href="/select-venue"
             className="block w-full py-2 px-4 rounded font-medium transition-colors text-center"
             style={{ backgroundColor: "#d8aa55", color: "#000" }}
           >
-            Sign Out
+            Try venue selection
           </Link>
 
           <div className="text-xs text-gray-500">

@@ -24,8 +24,8 @@ export async function requireUser(): Promise<AuthedUser> {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect("/login");
-  }
+      redirect("/auth/login");
+    }
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -267,7 +267,7 @@ export async function resolvePostLoginDestination(userId: string): Promise<strin
   const activeVenues = venueMembersInfo || [];
 
   if (activeVenues.length === 0) {
-    return "/no-access";
+    return "/select-venue";
   }
 
   if (activeVenues.length === 1) {

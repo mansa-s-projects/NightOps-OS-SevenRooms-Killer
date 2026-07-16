@@ -3,6 +3,7 @@
 import { useMemo, useState, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
+import type { Database } from "@/lib/supabase/database.types";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { NightSessionStrip, CommandMetric } from "@/components/command/NightSessionStrip";
@@ -13,18 +14,35 @@ import { StaffDeployment } from "@/components/command/StaffDeployment";
 
 const money = (n: number) => `AED ${new Intl.NumberFormat("en-US").format(n)}`;
 
+type VenueRow = Database["public"]["Tables"]["venues"]["Row"];
+
+const MOCK_NIGHT = {
+  event: "Regular Night",
+  date: new Date().toISOString(),
+  occupancy: 42,
+  guests: 156,
+  revenue: 78500,
+  target: 250000,
+  tablesActive: 8,
+  tablesTotal: 28,
+  tablesPending: 3,
+  staffPresent: 14,
+  staffTotal: 35,
+  staffLate: 2,
+  staffAbsent: 1,
+};
+
 export default function VenueCommandPage() {
   const params = useParams();
   const router = useRouter();
   const venueSlug = (params?.venueSlug as string) || "ora";
-  
-  const [active, setActive] = useState("command");
+
   const [panel, setPanel] = useState<"alerts" | "quick" | null>(null);
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
-  const [venue, setVenue] = useState<any>(null);
+  const [venue, setVenue] = useState<VenueRow | null>(null);
 
   const supabase = useMemo(
     () =>
@@ -45,7 +63,7 @@ export default function VenueCommandPage() {
           .single();
 
         if (venueData) {
-          setVenue(venueData);
+          setVenue(venueData as VenueRow);
         } else {
           router.replace("/no-access");
         }
@@ -61,24 +79,6 @@ export default function VenueCommandPage() {
     setTimeout(() => setToast(""), 2600);
   }, []);
 
-  function pageTitle(page: string): string {
-    const titles: Record<string, string> = {
-      command: "Tonight Command",
-      calendar: "Venue Calendar",
-      reservations: "Reservations",
-      floor: "Floor & Tables",
-      guests: "Venue Guests",
-      staff: "Venue Staff",
-      promoters: "Promoter Activity",
-      approvals: "Approval Center",
-      incidents: "Incident Command",
-      social: "Social Command",
-      reports: "Performance Reports",
-      settings: "Venue Settings",
-    };
-    return titles[page] || page;
-  }
-
   if (isLoading || !venue) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#070808] text-white">
@@ -90,20 +90,20 @@ export default function VenueCommandPage() {
     );
   }
 
-  const accentColor = venue.branding?.color || "#d8aa55";
+  const accentColor = (venue as any).branding?.color || "#d8aa55";
 
   return (
     <main className="app-shell" style={{ "--accent": accentColor } as React.CSSProperties}>
       <CommandSidebar
         venue={venue.id}
         onVenueChange={() => {}}
-        active={active}
-        onNavChange={setActive}
+        active="command"
+        onNavChange={() => {}}
       />
 
       <section className="workspace md:ml-[280px]">
         <CommandHeader
-          title={pageTitle(active)}
+          title="Tonight Command"
           subtitle={`${venue.name.toUpperCase()} · VENUE COMMAND`}
           query={query}
           onQueryChange={setQuery}
@@ -111,56 +111,45 @@ export default function VenueCommandPage() {
           onQuickActionClick={() => setPanel("quick")}
         />
 
-        {active === "command" && (
-          <div className="page command-page p-4 md:p-8">
-            <NightSessionStrip
-              night={{ event: "Regular Night", date: new Date().toISOString(), occupancy: 0, guests: 0, revenue: 0, target: 0, tablesActive: 0, tablesTotal: 0, tablesPending: 0, staffPresent: 0, staffTotal: 0, staffLate: 0, staffAbsent: 0 }}
-              onManageClick={() => act("Night session controls opened")}
+        <div className="page command-page p-4 md:p-8">
+          <NightSessionStrip
+            night={MOCK_NIGHT}
+            onManageClick={() => act("Night session controls opened")}
+          />
+
+          <div className="metric-grid mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
+            <CommandMetric
+              label="LIVE OCCUPANCY"
+              value="42%"
+              subtitle="156 guests inside"
+              trend="up"
             />
-
-            <div className="metric-grid mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
-              <CommandMetric
-                label="LIVE OCCUPANCY"
-                value="0%"
-                subtitle="0 guests inside"
-                trend="up"
-              />
-              <CommandMetric
-                label="TONIGHT REVENUE"
-                value={money(0)}
-                subtitle="0% of target"
-                trend="up"
-              />
-              <CommandMetric
-                label="TABLES"
-                value="0/0"
-                subtitle="0 arrivals pending"
-              />
-              <CommandMetric
-                label="STAFF ON FLOOR"
-                value="0/0"
-                subtitle="0 late · 0 absent"
-                trend="warn"
-              />
-            </div>
-
-            <div className="command-grid mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-              <VenuePulse act={act} />
-              <ActionQueue act={act} />
-              <VipArrivalRunway act={act} />
-              <StaffDeployment act={act} />
-            </div>
+            <CommandMetric
+              label="TONIGHT REVENUE"
+              value={money(78500)}
+              subtitle="31% of target"
+              trend="up"
+            />
+            <CommandMetric
+              label="TABLES"
+              value="8/28"
+              subtitle="3 arrivals pending"
+            />
+            <CommandMetric
+              label="STAFF ON FLOOR"
+              value="14/35"
+              subtitle="2 late · 1 absent"
+              trend="warn"
+            />
           </div>
-        )}
 
-        {active !== "command" && (
-          <div className="page p-4 md:p-8">
-            <div className="empty rounded border border-dashed border-[#333] p-12 text-center">
-              <h2 className="text-xl font-bold">{pageTitle(active)} coming soon</h2>
-              <p className="mt-2 text-gray-400">This section is being connected to Supabase.</p>
-            </div>
+          <div className="command-grid mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <VenuePulse act={act} />
+            <ActionQueue act={act} />
+            <VipArrivalRunway act={act} />
+            <StaffDeployment act={act} />
           </div>
-        )}
+        </div>
       </section>
 
       {panel && <DrawerPlaceholder type={panel} close={() => setPanel(null)} act={act} />}
@@ -192,9 +181,45 @@ function DrawerPlaceholder({
           </div>
           <button className="text-gray-400 hover:text-white text-2xl" onClick={close}>×</button>
         </div>
-        <div className="drawer-body p-6 text-gray-300">
-          {type === "alerts" && <p>Alerts - coming soon</p>}
-          {type === "quick" && <p>Quick actions - coming soon</p>}
+        <div className="drawer-body p-6 text-gray-300 space-y-4">
+          {type === "alerts" && (
+            <>
+              <div className="flex items-center justify-between py-2 border-b border-[#222]">
+                <div>
+                  <p className="text-sm font-medium">Staff attendance alert</p>
+                  <p className="text-xs text-gray-500 mt-1">3 staff members late for shift</p>
+                </div>
+                <button className="text-xs text-amber-400 hover:text-amber-300" onClick={() => act("Alert acknowledged")}>Dismiss</button>
+              </div>
+              <div className="flex items-center justify-between py-2 border-b border-[#222]">
+                <div>
+                  <p className="text-sm font-medium">Reservation pending</p>
+                  <p className="text-xs text-gray-500 mt-1">VIP table request needs approval</p>
+                </div>
+                <button className="text-xs text-amber-400 hover:text-amber-300" onClick={() => act("Reservation alert dismissed")}>Dismiss</button>
+              </div>
+              <div className="flex items-center justify-between py-2">
+                <div>
+                  <p className="text-sm font-medium">Revenue milestone</p>
+                  <p className="text-xs text-gray-500 mt-1">ORA crossed AED 100k tonight</p>
+                </div>
+                <button className="text-xs text-emerald-400 hover:text-emerald-300" onClick={() => act("Milestone noted")}>Acknowledge</button>
+              </div>
+            </>
+          )}
+          {type === "quick" && (
+            <div className="grid grid-cols-2 gap-3">
+              {["New reservation", "Create alert", "Add staff", "End night", "Lock venue", "System check"].map((action) => (
+                <button
+                  key={action}
+                  className="rounded-lg border border-[#333] bg-[#0a0c0c] p-4 text-sm font-medium hover:border-[#d8aa55]/50 hover:text-[#d8aa55] transition-colors"
+                  onClick={() => act(`${action} triggered`)}
+                >
+                  {action}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
     </div>

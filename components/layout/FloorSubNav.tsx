@@ -40,7 +40,7 @@ export const floorNavChildren: NavChild[] = [
   {
     id: "floor-heatmaps",
     label: "Revenue Heatmaps",
-    href: "/v/[venueSlug]/floor/heatmaps",
+    href: "/v/[venueSlug]/floor/revenue-heatmaps",
     icon: "◈",
   },
   {

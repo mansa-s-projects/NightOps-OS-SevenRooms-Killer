@@ -10,7 +10,7 @@ interface VenueData {
   name: string;
   slug: string;
   branding: { color?: string } | null;
-  settings: any;
+  settings: Record<string, unknown> | null;
 }
 
 export default function OwnerDashboard() {
@@ -35,7 +35,7 @@ export default function OwnerDashboard() {
         const authState = await getUserAuthState();
 
         if (!authState.isOwner) {
-          router.replace("/venues");
+          router.replace("/select-venue");
           return;
         }
 
