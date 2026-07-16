@@ -34,12 +34,19 @@ export function VenuePickerCard({ venue }: Props) {
       {/* ── Logo Panel ── */}
       <div
         className="relative w-full overflow-hidden flex items-center justify-center"
-        style={{ aspectRatio: "16/10", background: "radial-gradient(ellipse at 50% 42%, #14161a 0%, #0a0b0d 70%)" }}
+        style={{
+          aspectRatio: "16/10",
+          background: `radial-gradient(ellipse 80% 70% at 50% 44%, ${venue.accent}1f 0%, ${venue.accent}0d 28%, #0d0f12 58%, #0a0b0d 100%)`,
+        }}
       >
-        {/* Faint theme glow behind the logo */}
+        {/* Soft themed aura that melts into the background */}
         <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-          style={{ width: "60%", height: "60%", background: venue.accent, opacity: 0.12 }}
+          className="absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[70px]"
+          style={{ width: "72%", height: "72%", background: venue.accent, opacity: 0.1 }}
+        />
+        <div
+          className="absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[120px]"
+          style={{ width: "90%", height: "90%", background: venue.accent, opacity: 0.06 }}
         />
 
         {/* Venue logo (centered) */}
