@@ -93,6 +93,7 @@ export default function ReservationsPage() {
 
   const filteredReservations = useMemo(() => {
     return reservations.filter((r) => {
+      if (activeStatus !== "all" && r.status !== activeStatus) return false;
       const phone = r.contact_phone || "";
       const summary = r.conversation_summary || "";
       const matchesSearch =
@@ -100,7 +101,7 @@ export default function ReservationsPage() {
         summary.toLowerCase().includes(query.toLowerCase());
       return matchesSearch;
     });
-  }, [query, reservations]);
+  }, [query, reservations, activeStatus]);
 
   const formatTime = (dateString: string) => {
     try {

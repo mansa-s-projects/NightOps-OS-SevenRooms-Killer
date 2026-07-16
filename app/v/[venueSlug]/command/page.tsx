@@ -56,43 +56,70 @@ export default function VenueCommandPage() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       try {
+        const { data: me } = await supabase.auth.getUser();
+        const userId = me.user?.id;
+
+        // Determine ownership up-front so owners are NEVER dead-ended.
+        let isOwner = false;
+        if (userId) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("is_platform_owner")
+            .eq("id", userId)
+            .single();
+          isOwner = !!profile?.is_platform_owner;
+        }
+
         const { data: venueData } = await supabase
           .from("venues")
           .select("*")
           .eq("slug", venueSlug)
-          .single();
+          .maybeSingle();
+
+        if (cancelled) return;
 
         if (venueData) {
           setVenue(venueData as VenueRow);
+          setIsLoading(false);
           return;
         }
 
-        // Venue row not returned — this can happen if RLS filtered it out.
-        // Platform owners are all-access; don't dead-end them on /no-access.
-        const { data: me } = await supabase.auth.getUser();
-        if (me.user) {
+        // Venue row not returned. Owners are all-access — keep them on the
+        // command surface (retry-safe loading state) instead of bouncing to
+        // /no-access, which would create a select-venue → command loop.
+        if (isOwner) {
+          setIsLoading(false);
+          return;
+        }
+
+        router.replace("/no-access");
+      } catch {
+        // Never bounce an owner to /no-access on a transient error.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: me } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+        if (me?.user?.id) {
           const { data: profile } = await supabase
             .from("profiles")
             .select("is_platform_owner")
             .eq("id", me.user.id)
-            .single();
+            .maybeSingle();
           if (profile?.is_platform_owner) {
-            // Re-fetch with service path is not possible client-side; instead
-            // surface a soft message rather than bouncing to /no-access.
             setIsLoading(false);
             return;
           }
         }
-        router.replace("/no-access");
-      } catch {
-        router.replace("/no-access");
+        if (!cancelled) router.replace("/no-access");
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
     void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [venueSlug, router, supabase]);
 
   const act = useCallback((message: string) => {
