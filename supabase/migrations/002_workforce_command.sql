@@ -150,7 +150,9 @@ create table public.shift_templates (
   created_by uuid references public.profiles
 );
 
-create table public.shifts (
+-- NOTE: public.shifts is already created in 001_nightops_core.sql.
+-- Use if not exists so this migration is idempotent and order-safe.
+create table if not exists public.shifts (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations on delete cascade,
   venue_id uuid not null references public.venues on delete cascade,
@@ -175,18 +177,8 @@ create table public.shift_acknowledgements (
   device_type text
 );
 
-create table public.attendance (
-  id uuid primary key default gen_random_uuid(),
-  shift_id uuid not null references public.shifts on delete cascade,
-  checked_in_at timestamptz,
-  checked_out_at timestamptz,
-  method text,
-  evidence jsonb,
-  late_minutes int default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
+-- NOTE: public.attendance is already created in 001_nightops_core.sql.
+-- Do NOT recreate it here (would error). Only add the dependent table.
 create table public.attendance_corrections (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations on delete cascade,

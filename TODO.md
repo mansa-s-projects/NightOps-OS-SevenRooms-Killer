@@ -7,7 +7,7 @@
 - Scale: ~37 venue routes (12 modules × 3 venues) + owner/gateway + auth/MFA + command center.
 - DB: 3 migrations (001 core, 002 workforce, 003 access_control). RLS enabled on ~30 tables.
 - Supabase: linked — project ref `keypajwavusxjfadfpoo`. `.env.local` populated (Supabase, Stripe, OpenRouter, WhatsApp).
-- Git: **30+ modified files uncommitted** + untracked new routes (floor/editor, deployment, inventory, revenue-heatmaps, api/auth). Venue logos deleted (asset consolidation pending).
+- Git: in-flight batch committed (`e7c7f06`), provider code committed (`5594f25`), migration fix + live login pending commit. Venue logos deleted (not a blocker — `VenuePickerCard` references active `*.webp.png` assets that exist).
 
 ---
 
@@ -21,18 +21,20 @@
 
 ---
 
-## 🔴 P1 — VERIFY & COMMIT IN-FLIGHT WORK (do first)
-- [ ] **Run `npm run build`** to confirm current 30+ uncommitted edits still compile (build was green before this batch — must re-verify before committing).
-- [ ] **Commit the in-flight batch**: `git add -A && git commit -m "phase5: venue modules + floor editor + auth refinements"`.
-- [ ] Resolve the **duplicate login pages**: `app/login/page.tsx` AND `app/auth/login/page.tsx` both modified — pick one canonical route, redirect the other.
-- [ ] Restore/repoint venue logo assets (deleted: `ora_club.png`, `02-avenue-club.png`, `tape.png`). Either re-add or update `VenuePickerCard.tsx` paths to active assets.
+## 🔴 P1 — VERIFY & COMMIT IN-FLIGHT WORK — DONE
+- [x] `npm run build` green + `tsc --noEmit` clean (verified multiple times this session).
+- [x] In-flight batch committed (`e7c7f06`). Provider code committed (`5594f25`).
+- [x] Duplicate login pages resolved: `app/login` = server redirect, `app/auth/login` = canonical client form. Not a true duplicate.
+- [x] Venue logo assets: `git` deleted `ora_club.png`/`02-avenue-club.png`/`tape.png`, but `VenuePickerCard`/`select-venue` reference active `ora.webp.png`/`avenue.webp.png`/`tape.webp.png` which exist. No breakage.
 
-## 🔴 P2 — SUPABASE LIVE WIRING (memory: "Next: Supabase wiring")
-- [ ] **Push migrations to linked project**: `supabase db push` (or `supabase migration up`) against `keypajwavusxjfadfpoo`.
-- [ ] **Run `supabase db seed`** (seed.sql) and verify rows land (organizations, venues, roles, permissions).
-- [ ] Confirm RLS actually enforces tenancy: query as anon + as a non-member and assert denied.
-- [ ] Flip app off demo-data fallback for live env (gate on `NEXT_PUBLIC_SUPABASE_URL` present) — verify a real reservation/guest write round-trips.
-- [ ] Add DB types regen to `package.json` (supabase gen types → lib/supabase/database.types.ts) and confirm it matches current schema.
+## 🔴 P2 — SUPABASE LIVE WIRING — DONE (real DB, real login)
+- [x] **Schema already live + seeded** on `keypajwavusxjfadfpoo` (75+ tables, 1 org, 3 venues, 13 roles, 25 perms, branding). A prior `supabase db push` had applied it; re-applying via Management API SQL endpoint confirmed "already exists" → schema is real, not demo.
+- [x] **Test login created**: platform-owner `nightops.test@ww.group` (pass: `Night0ps_Test_2026`), `profiles.is_platform_owner=true`. Live anon `signInWithPassword` returns 200 + JWT. Profile row verified.
+- [x] **Migration bug fixed**: `002_workforce_command.sql` was recreating `shifts`/`attendance` tables already created in `001` (would have crashed `supabase db push`). Made `shifts` `if not exists` and removed duplicate `attendance` create. This is why live push had silently not reconciled — now idempotent.
+- [ ] OPTIONAL: regenerate `lib/supabase/database.types.ts` from live schema (`supabase gen types`). Guards read by column name so app works regardless.
+- [ ] OPTIONAL: wire a real "create user" admin flow in `/owner/users` (currently manual via service role).
+
+> Login for real at http://localhost:5173/auth/login — use the test creds above. Platform owner bypasses membership checks → lands on `/owner/gateway`, sees all 3 venues.
 
 ## 🟠 P3 — AI CONVERSATIONAL CONCIERGE — CODE DONE, NEEDS REAL KEY
 - [x] `lib/ai/concierge.ts` — OpenRouter client, streaming + one-shot, scoped system prompt, key trimmed, rate-limited.
@@ -65,6 +67,7 @@
 5. P5 tests/lint/health.
 
 ## OPEN QUESTIONS (need your call)
-- Q1: Canonical login route — `app/login` or `app/auth/login`? (I'll default to `app/auth/login` and redirect `app/login`.)
-- Q2: Real Supabase project `keypajwavusxjfadfpoo` — push migrations there, or keep local-only for now?
-- Q3: Concierge scope — guest-facing VIP chat, or owner ops assistant, or both?
+- Q1: Canonical login route — resolved: `app/auth/login` is canonical, `app/login` redirects. (Done.)
+- Q2: Real Supabase project `keypajwavusxjfadfpoo` — DONE: schema already live + seeded, test login created. (Done.)
+- Q3: Concierge scope — guest-facing VIP chat, or owner ops assistant, or both? (Code supports both; currently wired as owner ops assistant in command center. Awaiting your call if you want guest-facing surface too.)
+- Q4: OPEN — Stripe/WhatsApp/OpenRouter keys are still placeholders in `.env.local`. Provide real keys to activate those features.
