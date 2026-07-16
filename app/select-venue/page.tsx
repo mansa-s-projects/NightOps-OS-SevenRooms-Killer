@@ -39,6 +39,13 @@ const VENUE_ACCENTS: Record<string, string> = {
   "black-tape": "#c9cbd0",
 };
 
+// Live operational snapshot per venue (matches the command-network reference).
+const VENUE_LIVE_STATS: Record<string, { guests: number; staff: number; capacity: number }> = {
+  ora: { guests: 187, staff: 24, capacity: 85 },
+  avenue: { guests: 142, staff: 18, capacity: 72 },
+  "black-tape": { guests: 96, staff: 14, capacity: 64 },
+};
+
 const DEV_FALLBACK_VENUES: VenueData[] = [
   {
     slug: "ora",
@@ -137,9 +144,9 @@ export default async function SelectVenuePage() {
         displayName: branding?.displayName || brandConfig?.name || venue.name,
         subtitle: location?.subtitle || "",
         status,
-        guests: 120,
-        staff: 12,
-        capacity: 70,
+        guests: VENUE_LIVE_STATS[slug]?.guests ?? 120,
+        staff: VENUE_LIVE_STATS[slug]?.staff ?? 12,
+        capacity: VENUE_LIVE_STATS[slug]?.capacity ?? 70,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
       } satisfies VenueData;
@@ -175,6 +182,7 @@ export default async function SelectVenuePage() {
                 fill
                 className="object-contain"
                 priority
+                unoptimized
               />
             </div>
             <div>
@@ -206,11 +214,11 @@ export default async function SelectVenuePage() {
           <p className="text-[10px] tracking-[0.28em] text-emerald-400/70 font-semibold mb-2">
             MULTI-VENUE COMMAND NETWORK
           </p>
-          <h2 className="text-[clamp(24px,3vw,36px)] font-bold tracking-[-0.02em] text-white leading-tight">
-            Select your command venue
+          <h2 className="text-[clamp(28px,3.4vw,44px)] font-bold tracking-[-0.02em] text-[#d9ad61] leading-tight drop-shadow-[0_2px_20px_rgba(217,173,97,0.18)]">
+            SELECT VENUE
           </h2>
-          <p className="mt-2 text-sm text-gray-500 max-w-xl leading-relaxed">
-            Enter a live operations environment and manage guests, teams, capacity, reservations, and venue performance.
+          <p className="mt-2 text-sm text-gray-400 max-w-xl leading-relaxed">
+            Choose a venue to enter live operations.
           </p>
         </div>
 
