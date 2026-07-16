@@ -73,26 +73,41 @@ export function Table({
               <small>No records found</small>
             </div>
           ) : (
-            rows.map((row, rowIdx) => (
-              <button
-                key={row.id}
-                className={`table-row ${striped && rowIdx % 2 ? "striped" : ""}`}
-                style={{ gridTemplateColumns: gridCols } as React.CSSProperties}
-                onClick={() => onRowClick?.(row)}
-              >
-                {columns.map((col) => (
-                  <div
-                    key={`${row.id}-${col.key}`}
-                    className="table-cell"
-                    style={{ textAlign: col.align || "left" } as React.CSSProperties}
-                  >
-                    {renderCell
-                      ? renderCell(row, col)
-                      : row[col.key] ?? "—"}
-                  </div>
-                ))}
-              </button>
-            ))
+            rows.map((row, rowIdx) => {
+              const clickable = !!onRowClick;
+              return (
+                <div
+                  key={row.id}
+                  role={clickable ? "button" : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                  className={`table-row ${striped && rowIdx % 2 ? "striped" : ""}`}
+                  style={{ gridTemplateColumns: gridCols } as React.CSSProperties}
+                  onClick={clickable ? () => onRowClick?.(row) : undefined}
+                  onKeyDown={
+                    clickable
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onRowClick?.(row);
+                          }
+                        }
+                      : undefined
+                  }
+                >
+                  {columns.map((col) => (
+                    <div
+                      key={`${row.id}-${col.key}`}
+                      className="table-cell"
+                      style={{ textAlign: col.align || "left" } as React.CSSProperties}
+                    >
+                      {renderCell
+                        ? renderCell(row, col)
+                        : row[col.key] ?? "—"}
+                    </div>
+                  ))}
+                </div>
+              );
+            })
           )}
         </div>
       </div>
