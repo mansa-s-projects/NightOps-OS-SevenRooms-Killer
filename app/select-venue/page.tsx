@@ -175,7 +175,6 @@ export default async function SelectVenuePage() {
                 fill
                 className="object-contain"
                 priority
-                onError={() => {}}
               />
             </div>
             <div>
