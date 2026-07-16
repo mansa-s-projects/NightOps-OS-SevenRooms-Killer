@@ -14,8 +14,16 @@ const API_URL = (process.env.WHATSAPP_API_URL || "https://graph.facebook.com/v18
 const PHONE_NUMBER_ID = (process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || "").trim();
 const ACCESS_TOKEN = (process.env.WHATSAPP_ACCESS_TOKEN || "").trim();
 
+// Values that are clearly placeholders rather than real credentials.
+const PLACEHOLDER = new Set([
+  "your-phone-number-id",
+  "your-account-id",
+  "your-access-token",
+  "",
+]);
+
 export function isWhatsAppConfigured(): boolean {
-  return Boolean(PHONE_NUMBER_ID && ACCESS_TOKEN);
+  return Boolean(PHONE_NUMBER_ID) && Boolean(ACCESS_TOKEN) && !PLACEHOLDER.has(PHONE_NUMBER_ID) && !PLACEHOLDER.has(ACCESS_TOKEN);
 }
 
 export interface WhatsAppResult {

@@ -12,6 +12,7 @@ import { ActionQueue } from "@/components/command/ActionQueue";
 import { VipArrivalRunway } from "@/components/command/VipArrivalRunway";
 import { StaffDeployment } from "@/components/command/StaffDeployment";
 import { ConciergePanel } from "@/components/command/ConciergePanel";
+import { WhatsAppNotify } from "@/components/command/WhatsAppNotify";
 
 const money = (n: number) => `AED ${new Intl.NumberFormat("en-US").format(n)}`;
 
@@ -174,7 +175,7 @@ export default function VenueCommandPage() {
             <div className="xl:col-span-1 h-[520px]">
               <ConciergePanel accent={accentColor} />
             </div>
-            <div className="xl:col-span-3 rounded-2xl border border-white/8 bg-[#0b0d0e] p-6 text-gray-400">
+            <div className="xl:col-span-2 rounded-2xl border border-white/8 bg-[#0b0d0e] p-6 text-gray-400">
               <h3 className="mb-2 text-sm font-semibold text-white">Operations Brief</h3>
               <p className="text-sm leading-relaxed">
                 Use the NightOps Concierge to summarize VIP arrivals, flag staffing gaps,
@@ -182,6 +183,9 @@ export default function VenueCommandPage() {
                 Connect a live venue data feed in <code className="text-[#d8aa55]">lib/ai/concierge.ts</code>{" "}
                 to ground replies in your actual reservations, guests, and workforce.
               </p>
+            </div>
+            <div className="xl:col-span-1">
+              <WhatsAppNotify accent={accentColor} />
             </div>
           </div>
         </div>
