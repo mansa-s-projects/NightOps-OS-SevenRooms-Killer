@@ -46,7 +46,10 @@ export async function proxy(request: NextRequest) {
     const PROTECTED_PREFIXES = ["/owner", "/v/", "/select-venue"];
     const isProtected = PROTECTED_PREFIXES.some(prefix => request.nextUrl.pathname.startsWith(prefix));
 
-    if (isProtected) {
+    // The venue login page (/v/[slug]/login) must be accessible without auth
+    const isVenueLogin = request.nextUrl.pathname.match(/^\/v\/[^\/]+\/login$/);
+
+    if (isProtected && !isVenueLogin) {
       if (!user) {
         // Redirect to login, preserving the original path for post-login redirect
         const url = new URL("/auth/login", request.url);

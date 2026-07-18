@@ -110,7 +110,7 @@ export function VenuePickerCard({ venue }: Props) {
 
         {/* ── Enter venue button ── */}
         <Link
-          href={isLive ? `/v/${venue.slug}/command` : "#"}
+          href={isLive ? `/v/${venue.slug}/login` : "#"}
           aria-disabled={!isLive}
           tabIndex={isLive ? 0 : -1}
           className="relative flex items-center justify-center gap-2.5 w-full min-h-[56px] rounded-xl border text-sm font-semibold tracking-wide transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b0d] overflow-hidden"
