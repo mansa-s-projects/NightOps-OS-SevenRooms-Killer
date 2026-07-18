@@ -1452,6 +1452,33 @@
     }
 
     .login-card-wrapper {
-      justify-content: center;
+          justify-content: center;
+        }
     }
-}
+
+    /* Mobile: 480px and below — iPhone / Android phones */
+    @media (max-width: 480px) {
+      .login-page { overflow-y: auto; }
+      .login-layout {
+        width: min(100% - 20px, 400px);
+        gap: 24px;
+        padding-block: 28px;
+      }
+      .brand-panel { gap: 10px; }
+      .brand-logo { width: min(380px, 92vw); }
+      .brand-copy h1 { font-size: clamp(18px, 5vw, 24px); }
+      .brand-copy p { font-size: 10px; letter-spacing: 0.2em; }
+      .login-card {
+        padding: 1.5rem;
+        border-radius: 1.25rem;
+        max-width: 100%;
+      }
+      .login-card h1 { font-size: 22px !important; }
+      .login-card input { height: 48px !important; font-size: 14px !important; }
+      .login-card button[type="submit"] { height: 48px !important; font-size: 13px !important; }
+      .login-card label { font-size: 10px !important; }
+      .login-card p { font-size: 12px !important; }
+
+      /* Touch-friendly: prevent zoom on focus */
+      input, select, textarea { font-size: 16px !important; }
+    }
