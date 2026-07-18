@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -289,14 +289,7 @@ export default function ReportsPage() {
   ];
 
   return (
-    <main className="app-shell" style={{ "--accent": "#3b82f6" } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Reports"
@@ -660,6 +653,6 @@ export default function ReportsPage() {
           ✓ {toast}
         </div>
       )}
-    </main>
+    </>
   );
 }

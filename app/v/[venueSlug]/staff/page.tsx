@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { StaffProductionRepository } from "@/lib/repositories/staffProduction";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -290,14 +290,7 @@ export default function WorkforceCommandPage() {
   }));
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Staff Directory"
@@ -514,7 +507,7 @@ export default function WorkforceCommandPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }
 

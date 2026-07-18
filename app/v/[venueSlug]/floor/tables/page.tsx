@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { TableRepository } from "@/lib/repositories/table";
@@ -119,8 +119,7 @@ export default function TableInventoryPage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+    <>
       <section className="workspace flex flex-col">
         <CommandHeader title="Table Inventory" subtitle="COMPLETE TABLE MANAGEMENT" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 
@@ -445,6 +444,6 @@ export default function TableInventoryPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

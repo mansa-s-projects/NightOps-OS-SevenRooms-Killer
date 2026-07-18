@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { FloorRepository } from "@/lib/repositories/floor";
@@ -93,29 +92,27 @@ export default function LiveFloorPage() {
 
   if (loading) {
     return (
-      <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+      <>
         <section className="workspace">
           <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             <div style={{ color: "#6b7280", fontSize: "14px" }}>Loading floor plan...</div>
           </PageWrapper>
         </section>
-      </main>
+      </>
     );
   }
 
   if (!floorPlan) {
     return (
-      <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+      <>
         <section className="workspace">
           <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             <div style={{ color: "#6b7280", fontSize: "14px" }}>No floor plan published for this venue.</div>
           </PageWrapper>
         </section>
-      </main>
+      </>
     );
   }
 
@@ -123,8 +120,7 @@ export default function LiveFloorPage() {
   const zones = floorPlan.objects?.filter((obj: any) => obj.objectType === "zone") || [];
 
   return (
-    <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+    <>
       <section className="workspace flex flex-col">
         <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
 
@@ -330,6 +326,6 @@ export default function LiveFloorPage() {
           )}
         </div>
       </section>
-    </main>
+    </>
   );
 }

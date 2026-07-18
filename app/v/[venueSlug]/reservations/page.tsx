@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { ReservationsRepository } from "@/lib/repositories/reservations";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 import { ReservationModal } from "@/components/reservations/ReservationModal";
@@ -213,17 +213,7 @@ export default function ReservationsPage() {
   ];
 
   return (
-    <main
-      className="app-shell"
-      style={{ "--accent": "#57c98a" } as React.CSSProperties}
-    >
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Reservations"
@@ -335,6 +325,6 @@ export default function ReservationsPage() {
         initialData={editingReservation}
         isEditing={!!editingReservation}
       />
-    </main>
+    </>
   );
 }

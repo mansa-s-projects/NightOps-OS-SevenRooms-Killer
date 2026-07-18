@@ -17,7 +17,7 @@ export default function ActivityLogsPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#57c98a" } as React.CSSProperties}>
-      <CommandSidebar venue="group" collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+      <CommandSidebar />
       
       <section className="workspace flex flex-col">
         <header className="h-16 bg-[#151515] border-b border-[#333] flex items-center justify-between px-6 shrink-0">

@@ -1,46 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ExpandableNavGroup } from "./ExpandableNavGroup";
 import { staffNavChildren } from "./StaffSubNav";
 import { floorNavChildren } from "./FloorSubNav";
+import { getVenueBrand } from "@/lib/venue-branding";
+import { useSidebar } from "@/lib/hooks/useSidebar";
 import type { NavChild } from "./types";
-
-const VENUE_BRANDING: Record<string, {
-  name: string;
-  subtitle: string;
-  logo: string;
-  accent: string;
-}> = {
-  ora: {
-    name: "ORA",
-    subtitle: "VENUE COMMAND",
-    logo: "/logos/venues/ora.webp.png",
-    accent: "#d9ad61",
-  },
-  avenue: {
-    name: "AVENUE",
-    subtitle: "VENUE COMMAND",
-    logo: "/logos/venues/avenue.webp.png",
-    accent: "#d64949",
-  },
-  "black-tape": {
-    name: "BLACK TAPE",
-    subtitle: "VENUE COMMAND",
-    logo: "/logos/venues/tape.webp.png",
-    accent: "#c9cbd0",
-  },
-};
-
-interface CommandSidebarProps {
-  venue: string;
-  collapsed: boolean;
-  mobileOpen: boolean;
-  onToggleCollapse: () => void;
-  onMobileClose: () => void;
-}
 
 interface NavItem {
   id: string;
@@ -76,83 +43,96 @@ const mainNav: NavItem[] = [
     })),
   },
   { id: "promoters", label: "Promoters", icon: "↗", href: "/v/[venueSlug]/promoters" },
-  { id: "approvals", label: "Approvals", icon: "✓", href: "/v/[venueSlug]/approvals", badge: 7 },
-  { id: "incidents", label: "Incidents", icon: "△", href: "/v/[venueSlug]/incidents", badge: 2, badgeClass: "danger" },
+  { id: "approvals", label: "Approvals", icon: "✓", href: "/v/[venueSlug]/approvals", badge: 0 },
+  { id: "incidents", label: "Incidents", icon: "△", href: "/v/[venueSlug]/incidents", badge: 0, badgeClass: "danger" },
   { id: "social", label: "Social Command", icon: "◎", href: "/v/[venueSlug]/social" },
   { id: "reports", label: "Reports", icon: "▥", href: "/v/[venueSlug]/reports" },
-  { id: "white-label", label: "White Label", icon: "✦", href: "/v/[venueSlug]/settings" },
+  { id: "white-label", label: "White Label", icon: "✦", href: "/v/[venueSlug]/white-label" },
 ];
 
-export function CommandSidebar({
-  venue,
-  collapsed,
-  mobileOpen,
-  onToggleCollapse,
-  onMobileClose,
-}: CommandSidebarProps) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const brand = VENUE_BRANDING[venue] || VENUE_BRANDING.ora;
+/**
+ * Precise route matching for sidebar active states.
+ * Returns "active" | "parent" | "".
+ */
+function getRouteMatch(pathname: string, venue: string, item: NavItem): "active" | "parent" | "" {
+  const base = `/v/${venue}`;
 
-  const replaceVenueSlug = (href: string) => href.replace("[venueSlug]", venue);
-
-  const handleVenueChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    if (val === "ora") {
-      router.push("/v/ora");
+  // Leaf item
+  if (item.href) {
+    const resolved = item.href.replace("[venueSlug]", venue);
+    // Exact match or sub-route match for the item's own path
+    if (pathname === resolved || pathname.startsWith(resolved + "/")) {
+      // For items with children (staff, floor), exact or sub-routes → parent
+      if (item.children && item.children.length > 0) {
+        return "parent";
+      }
+      return "active";
     }
-    // avenue/black-tape are disabled — do nothing
-  };
+  }
 
-  const isCurrent = (href: string) => {
-    const resolved = replaceVenueSlug(href);
-    return pathname.startsWith(resolved) || pathname === resolved;
-  };
+  // Check if any child is active (for expandable nav)
+  if (item.children) {
+    for (const child of item.children) {
+      const childHref = child.href.replace("[venueSlug]", venue);
+      if (pathname === childHref || pathname.startsWith(childHref + "/")) {
+        return "parent";
+      }
+    }
+  }
+
+  return "";
+}
+
+export function CommandSidebar() {
+  const pathname = usePathname();
+  const { collapsed, mobileOpen, toggleCollapse, closeMobile, venueSlug } = useSidebar();
+  const brand = getVenueBrand(venueSlug);
+
+  const replaceVenueSlug = (href: string) => href.replace("[venueSlug]", venueSlug);
 
   const sidebarContent = (
     <>
-      {/* Brand */}
-      <Link href="/v/ora" className="sidebar-brand">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={brand.logo}
-          alt="ORA Club Dubai"
-          className="sidebar-logo"
-        />
-        {!collapsed && (
-          <div className="sidebar-brand-text">
-            <span className="sidebar-brand-name" style={{ color: brand.accent }}>{brand.name}</span>
-            <span className="sidebar-brand-sub">{brand.subtitle}</span>
-          </div>
-        )}
-      </Link>
+      {/* Fixed: Branding */}
+      <div className="sb-header">
+        <Link href={`/v/${venueSlug}`} className="sb-brand" onClick={closeMobile}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={brand.logo} alt={brand.fullName} className="sb-logo" />
+          {!collapsed && (
+            <div className="sb-brand-text">
+              <span className="sb-brand-name" style={{ color: brand.accent }}>{brand.name}</span>
+              <span className="sb-brand-sub">{brand.subtitle}</span>
+            </div>
+          )}
+        </Link>
+      </div>
 
-      {/* Venue Dropdown */}
-      <div className="sidebar-venue-section">
-        <span className="sidebar-eyebrow">ACTIVE COMMAND</span>
+      {/* Fixed: Venue context */}
+      <div className="sb-venue">
+        <span className="sb-eyebrow">ACTIVE COMMAND</span>
         <select
-          value={venue}
-          onChange={handleVenueChange}
+          value={venueSlug}
+          onChange={() => {}}
           aria-label="Select venue"
-          className="sidebar-venue-select"
+          className="sb-venue-select"
         >
           <option value="ora">ORA Club Dubai</option>
           <option value="avenue" disabled>Avenue Club — Coming soon</option>
           <option value="black-tape" disabled>Black Tape — Coming soon</option>
         </select>
-        <div className="sidebar-live">
+        <div className="sb-live">
           <i /> LIVE · ORA OPEN
         </div>
       </div>
 
-      {/* Main Navigation */}
-      <nav className="sidebar-nav">
+      {/* Scrollable: Navigation */}
+      <nav className="sb-nav">
         {mainNav.map((item) => {
           if (item.children) {
             const navChildren = item.children.map((child) => ({
               ...child,
               href: replaceVenueSlug(child.href),
             }));
+            const match = getRouteMatch(pathname, venueSlug, item);
             return (
               <ExpandableNavGroup
                 key={item.id}
@@ -160,124 +140,125 @@ export function CommandSidebar({
                 label={item.label}
                 icon={item.icon}
                 children={navChildren}
-                active={pathname.startsWith(`/v/${venue}/${item.id}`)}
+                active={match === "parent"}
                 persistCollapsed
                 collapsed={collapsed}
               />
             );
-          } else {
-            const itemPathname = replaceVenueSlug(item.href || "");
-            const isActive = pathname.startsWith(itemPathname) || pathname === itemPathname;
-            return (
-              <Link
-                key={item.id}
-                href={itemPathname}
-                className={`sidebar-nav-item ${isActive ? "active" : ""}`}
-                onClick={collapsed ? undefined : onMobileClose}
-              >
-                <span className="sidebar-nav-icon">{item.icon}</span>
-                {!collapsed && (
-                  <>
-                    <span className="sidebar-nav-label">{item.label}</span>
-                    {item.badge && (
-                      <em className={item.badgeClass || ""}>{item.badge}</em>
-                    )}
-                  </>
-                )}
-              </Link>
-            );
           }
+
+          const itemPathname = replaceVenueSlug(item.href || "");
+          const match = getRouteMatch(pathname, venueSlug, item);
+          const isActive = match === "active";
+
+          return (
+            <Link
+              key={item.id}
+              href={itemPathname}
+              className={`sb-nav-item ${isActive ? "active" : ""}`}
+              onClick={closeMobile}
+            >
+              <span className="sb-nav-icon">{item.icon}</span>
+              {!collapsed && (
+                <>
+                  <span className="sb-nav-label">{item.label}</span>
+                  {item.badge !== undefined && (
+                    <em className={item.badgeClass || ""}>{item.badge}</em>
+                  )}
+                </>
+              )}
+            </Link>
+          );
         })}
       </nav>
 
-      {/* Collapse toggle */}
+      {/* Fixed: Collapse toggle */}
       <button
-        className="sidebar-collapse-btn"
-        onClick={onToggleCollapse}
+        className="sb-collapse"
+        onClick={toggleCollapse}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
-        <span className={`sidebar-collapse-icon ${collapsed ? "flipped" : ""}`}>◀</span>
+        <span className={`sb-collapse-icon ${collapsed ? "flipped" : ""}`}>◀</span>
         {!collapsed && <span>Collapse sidebar</span>}
       </button>
 
-      {/* User foot */}
-      <div className="sidebar-foot">
-        <div className="sidebar-avatar">MM</div>
+      {/* Fixed: User foot */}
+      <div className="sb-foot">
+        <div className="sb-avatar">MM</div>
         {!collapsed && (
-          <div className="sidebar-foot-text">
-            <span className="sidebar-foot-name">Mansa Musa</span>
-            <span className="sidebar-foot-role">Group Supervisor</span>
+          <div className="sb-foot-text">
+            <span className="sb-foot-name">Mansa Musa</span>
+            <span className="sb-foot-role">Group Supervisor</span>
           </div>
         )}
-        {!collapsed && <button className="sidebar-foot-menu">•••</button>}
+        {!collapsed && <button className="sb-foot-menu">•••</button>}
       </div>
     </>
   );
 
   return (
     <>
-      <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
-        {collapsed && (
-          <button
-            className="sidebar-expand-overlay"
-            onClick={onToggleCollapse}
-            aria-label="Expand sidebar"
-          />
-        )}
+      <aside className={`sb ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
         {sidebarContent}
       </aside>
 
+      {mobileOpen && (
+        <div className="sb-backdrop" onClick={closeMobile} />
+      )}
+
       <style jsx global>{`
-        .sidebar {
+        /* ========== SIDEBAR CONTAINER ========== */
+        .sb {
           position: fixed;
           top: 0;
           left: 0;
           width: 240px;
           height: 100vh;
-          background: linear-gradient(180deg, #0a0b0d, #08090a);
+          background: linear-gradient(180deg, #0a0b0d 0%, #08090a 100%);
           border-right: 1px solid rgba(255,255,255,0.06);
           display: flex;
           flex-direction: column;
           z-index: 80;
           transition: width 0.25s ease, transform 0.25s ease;
-          overflow-y: auto;
-          overflow-x: hidden;
+          overflow: hidden;
         }
-        .sidebar.collapsed {
-          width: 64px;
-        }
-        .sidebar::-webkit-scrollbar { width: 0; }
+        .sb.collapsed { width: 60px; }
+        .sb::-webkit-scrollbar { width: 0; }
 
-        .sidebar-brand {
+        /* ========== HEADER: Branding ========== */
+        .sb-header {
+          flex-shrink: 0;
+          border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .sb-brand {
           display: flex;
           align-items: center;
           gap: 10px;
-          padding: 18px 14px;
+          padding: 16px 14px;
           text-decoration: none;
-          border-bottom: 1px solid rgba(255,255,255,0.05);
-          min-height: 60px;
+          min-height: 56px;
         }
-        .sidebar-logo {
-          width: 36px;
-          height: 36px;
+        .sb-logo {
+          width: 34px;
+          height: 34px;
           object-fit: contain;
-          border-radius: 50%;
           flex-shrink: 0;
+          border-radius: 50%;
         }
-        .sidebar-brand-text {
+        .sb-brand-text {
           display: flex;
           flex-direction: column;
           gap: 1px;
           overflow: hidden;
         }
-        .sidebar-brand-name {
+        .sb-brand-name {
           font-size: 15px;
           font-weight: 700;
           letter-spacing: 0.3px;
           line-height: 1.1;
           white-space: nowrap;
         }
-        .sidebar-brand-sub {
+        .sb-brand-sub {
           font-size: 9px;
           color: #5d6463;
           letter-spacing: 0.8px;
@@ -286,11 +267,13 @@ export function CommandSidebar({
           white-space: nowrap;
         }
 
-        .sidebar-venue-section {
-          padding: 14px 14px 10px;
+        /* ========== VENUE CONTEXT ========== */
+        .sb-venue {
+          flex-shrink: 0;
+          padding: 12px 14px 10px;
           border-bottom: 1px solid rgba(255,255,255,0.05);
         }
-        .sidebar-eyebrow {
+        .sb-eyebrow {
           font-size: 8px;
           letter-spacing: 1px;
           color: #5d6463;
@@ -299,7 +282,7 @@ export function CommandSidebar({
           display: block;
           margin-bottom: 6px;
         }
-        .sidebar-venue-select {
+        .sb-venue-select {
           width: 100%;
           padding: 8px 10px;
           background: rgba(255,255,255,0.04);
@@ -312,10 +295,8 @@ export function CommandSidebar({
           outline: none;
           appearance: auto;
         }
-        .sidebar-venue-select option:disabled {
-          color: #555;
-        }
-        .sidebar-live {
+        .sb-venue-select option:disabled { color: #555; }
+        .sb-live {
           display: flex;
           align-items: center;
           gap: 6px;
@@ -325,7 +306,7 @@ export function CommandSidebar({
           font-weight: 600;
           letter-spacing: 0.5px;
         }
-        .sidebar-live i {
+        .sb-live i {
           display: inline-block;
           width: 6px;
           height: 6px;
@@ -334,45 +315,55 @@ export function CommandSidebar({
           box-shadow: 0 0 6px rgba(87,201,138,0.5);
         }
 
-        .sidebar-nav {
+        /* ========== SCROLLABLE NAV ========== */
+        .sb-nav {
           flex: 1;
+          overflow-y: auto;
+          overflow-x: hidden;
           display: flex;
           flex-direction: column;
           gap: 0;
-          padding: 6px 0;
-          overflow-y: auto;
+          padding: 4px 0;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(255,255,255,0.08) transparent;
         }
-        .sidebar-nav-item {
+        .sb-nav::-webkit-scrollbar { width: 3px; }
+        .sb-nav::-webkit-scrollbar-track { background: transparent; }
+        .sb-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+        .sb-nav-item {
           display: flex;
           align-items: center;
           gap: 12px;
-          padding: 8px 14px;
+          padding: 7px 14px;
           color: #788080;
           text-decoration: none;
           font-size: 13px;
           font-weight: 500;
-          transition: all 0.2s ease;
+          transition: all 0.15s ease;
           white-space: nowrap;
+          flex-shrink: 0;
+          min-height: 34px;
         }
-        .sidebar-nav-item:hover {
+        .sb-nav-item:hover {
           color: #a0b0b0;
           background: rgba(212, 169, 77, 0.05);
         }
-        .sidebar-nav-item.active {
+        .sb-nav-item.active {
           color: #d4a94d;
           background: rgba(212, 169, 77, 0.1);
         }
-        .sidebar-nav-icon {
+        .sb-nav-icon {
           flex-shrink: 0;
           font-size: 15px;
           width: 20px;
           text-align: center;
         }
-        .sidebar-nav-label {
+        .sb-nav-label {
           text-transform: uppercase;
           letter-spacing: 0.3px;
         }
-        .sidebar-nav-item em {
+        .sb-nav-item em {
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -388,12 +379,14 @@ export function CommandSidebar({
           flex-shrink: 0;
           margin-left: auto;
         }
-        .sidebar-nav-item em.danger {
+        .sb-nav-item em.danger {
           background: #ef4444;
           color: #fff;
         }
 
-        .sidebar-collapse-btn {
+        /* ========== COLLAPSE BUTTON ========== */
+        .sb-collapse {
+          flex-shrink: 0;
           display: flex;
           align-items: center;
           gap: 8px;
@@ -407,26 +400,24 @@ export function CommandSidebar({
           transition: color 0.2s;
           min-height: 44px;
         }
-        .sidebar-collapse-btn:hover {
-          color: #a0b0b0;
-        }
-        .sidebar-collapse-icon {
+        .sb-collapse:hover { color: #a0b0b0; }
+        .sb-collapse-icon {
           font-size: 10px;
           transition: transform 0.25s ease;
           flex-shrink: 0;
         }
-        .sidebar-collapse-icon.flipped {
-          transform: rotate(180deg);
-        }
+        .sb-collapse-icon.flipped { transform: rotate(180deg); }
 
-        .sidebar-foot {
+        /* ========== USER FOOT ========== */
+        .sb-foot {
+          flex-shrink: 0;
           display: flex;
           align-items: center;
           gap: 10px;
           padding: 12px 14px;
           border-top: 1px solid rgba(255,255,255,0.05);
         }
-        .sidebar-avatar {
+        .sb-avatar {
           width: 32px;
           height: 32px;
           border-radius: 50%;
@@ -439,25 +430,25 @@ export function CommandSidebar({
           color: #0a0b0d;
           flex-shrink: 0;
         }
-        .sidebar-foot-text {
+        .sb-foot-text {
           display: flex;
           flex-direction: column;
           gap: 1px;
           overflow: hidden;
           flex: 1;
         }
-        .sidebar-foot-name {
+        .sb-foot-name {
           font-size: 12px;
           font-weight: 600;
           color: #ccc;
           white-space: nowrap;
         }
-        .sidebar-foot-role {
+        .sb-foot-role {
           font-size: 9px;
           color: #5d6463;
           white-space: nowrap;
         }
-        .sidebar-foot-menu {
+        .sb-foot-menu {
           background: transparent;
           border: none;
           color: #5d6463;
@@ -466,29 +457,82 @@ export function CommandSidebar({
           padding: 4px;
           flex-shrink: 0;
         }
-        .sidebar-foot-menu:hover {
-          color: #a0b0b0;
-        }
+        .sb-foot-menu:hover { color: #a0b0b0; }
 
-        .sidebar.expand-on-hover {
-          cursor: pointer;
-        }
-        .sidebar-expand-overlay {
+        /* ========== BACKDROP ========== */
+        .sb-backdrop {
           display: none;
         }
 
-        /* Mobile */
+        /* ========== MAIN CONTENT ========== */
+        .dash-shell {
+          display: flex;
+          min-height: 100vh;
+          background: #060708;
+          color: #e0e0e0;
+        }
+        .dash-main {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          margin-left: 240px;
+          transition: margin-left 0.25s ease;
+          min-height: 100vh;
+          overflow: auto;
+        }
+        .dash-main.collapsed {
+          margin-left: 60px;
+        }
+
+        /* ========== MOBILE ========== */
         @media (max-width: 768px) {
-          .sidebar {
-            transform: translateX(-100%);
-            width: 280px !important;
+          .sb { transform: translateX(-100%); width: 280px !important; }
+          .sb.mobile-open { transform: translateX(0); }
+          .sb.collapsed { width: 280px !important; }
+          .sb.collapsed .sb-brand-text,
+          .sb.collapsed .sb-nav-label,
+          .sb.collapsed .sb-nav-item em,
+          .sb.collapsed .sb-eyebrow,
+          .sb.collapsed .sb-venue-select,
+          .sb.collapsed .sb-live,
+          .sb.collapsed .sb-foot-text,
+          .sb.collapsed .sb-foot-menu,
+          .sb.collapsed .sb-collapse span { display: flex !important; }
+          .sb.collapsed .sb-collapse { display: flex !important; }
+          .sb-backdrop {
+            display: block;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 75;
           }
-          .sidebar.mobile-open {
-            transform: translateX(0);
+          .dash-main { margin-left: 0 !important; }
+          .dash-main.collapsed { margin-left: 0 !important; }
+          .dash-mobile-btn {
+            display: flex !important;
+            flex-direction: column;
+            gap: 4px;
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            z-index: 100;
+            background: rgba(10,11,13,0.9);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 10px;
+            cursor: pointer;
           }
-          .sidebar-collapse-btn {
-            display: none;
+          .dash-mobile-btn span {
+            display: block;
+            width: 20px;
+            height: 2px;
+            background: #788080;
+            border-radius: 2px;
           }
+        }
+
+        @media (min-width: 769px) {
+          .dash-mobile-btn { display: none; }
         }
       `}</style>
     </>

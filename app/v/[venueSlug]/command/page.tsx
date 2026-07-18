@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@/lib/supabase/database.types";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { NightSessionStrip, CommandMetric } from "@/components/command/NightSessionStrip";
 import { VenuePulse } from "@/components/command/VenuePulse";
@@ -141,15 +141,7 @@ export default function VenueCommandPage() {
   const accentColor = (venue as any).branding?.color || "#d8aa55";
 
   return (
-    <main className="app-shell" style={{ "--accent": accentColor } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venue.id}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
-
+    <>
       <section className="workspace md:ml-[280px]">
         <CommandHeader
           title="Tonight Command"
@@ -225,7 +217,7 @@ export default function VenueCommandPage() {
           ✓ {toast}
         </div>
       )}
-    </main>
+    </>
   );
 }
 

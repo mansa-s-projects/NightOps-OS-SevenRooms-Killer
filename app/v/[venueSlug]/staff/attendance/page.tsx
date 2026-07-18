@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { AttendanceRepository } from "@/lib/repositories/attendance";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -123,14 +123,7 @@ export default function AttendancePage() {
   }));
 
   return (
-    <main className="app-shell" style={{ "--accent": "#57c98a" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Attendance Tracking"
@@ -183,6 +176,6 @@ export default function AttendancePage() {
           )}
         </PageWrapper>
       </section>
-    </main>
+    </>
   );
 }

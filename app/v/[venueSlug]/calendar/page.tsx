@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { EventsRepository } from "@/lib/repositories/events";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 
@@ -132,14 +131,7 @@ export default function CalendarPage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#a555d8" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Calendar"
@@ -343,6 +335,6 @@ export default function CalendarPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

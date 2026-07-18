@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 
@@ -356,27 +355,19 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+      <>
         <section className="workspace">
           <CommandHeader title="Settings" subtitle="VENUE CONFIGURATION" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ padding: "40px" }}>
             <div className="text-center py-12 text-gray-400">Loading settings...</div>
           </PageWrapper>
         </section>
-      </main>
+      </>
     );
   }
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Settings"
@@ -869,6 +860,6 @@ export default function SettingsPage() {
           ✓ {toast}
         </div>
       )}
-    </main>
+    </>
   );
 }

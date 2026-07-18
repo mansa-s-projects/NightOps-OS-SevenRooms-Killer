@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { IncidentsRepository } from "@/lib/repositories/incidents";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -193,14 +193,7 @@ export default function IncidentsPage() {
   }));
 
   return (
-    <main className="app-shell" style={{ "--accent": "#ef4444" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Incidents"
@@ -329,6 +322,6 @@ export default function IncidentsPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

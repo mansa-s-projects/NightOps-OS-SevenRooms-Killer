@@ -18,7 +18,7 @@ const BASE_URL =
 
 const API_KEY = (process.env.OPENROUTER_API_KEY || "").trim();
 
-const DEFAULT_MODEL = "anthropic/claude-3.5-sonnet";
+const DEFAULT_MODEL = "deepseek/deepseek-chat";
 export const CONCIERGE_MODEL = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
 
 export type ConciergeRole = "system" | "user" | "assistant";

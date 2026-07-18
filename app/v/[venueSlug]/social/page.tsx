@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+import { IntegrationRequired, PageSkeleton } from "@/components/layout/PageStates";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 
@@ -283,14 +283,7 @@ export default function SocialPage() {
   const unreadCount = inboxMessages.filter((m) => !m.read).length;
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Social Command"
@@ -370,7 +363,7 @@ export default function SocialPage() {
               </div>
 
               {loading ? (
-                <div className="text-center py-12 text-gray-400">Loading campaigns...</div>
+                <PageSkeleton venue={venueSlug} lines={4} />
               ) : filteredCampaigns.length === 0 ? (
                 <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
                   No campaigns found. Create your first campaign to get started.
@@ -817,6 +810,6 @@ export default function SocialPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

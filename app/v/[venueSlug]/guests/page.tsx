@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { GuestsRepository } from "@/lib/repositories/guests";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -174,14 +174,7 @@ export default function GuestDirectoryPage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Guest Directory"
@@ -302,6 +295,6 @@ export default function GuestDirectoryPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

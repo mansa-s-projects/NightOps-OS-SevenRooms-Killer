@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { AddStaffModal } from "@/components/staff/AddStaffModal";
@@ -107,8 +107,7 @@ export default function TeamDirectoryPage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+    <>
       <section className="workspace">
         <CommandHeader title="Team Directory" subtitle="COMPLETE STAFF PROFILES" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 
@@ -351,6 +350,6 @@ export default function TeamDirectoryPage() {
         initialData={editingStaff || undefined}
         isEditing={!!editingStaff}
       />
-    </main>
+    </>
   );
 }

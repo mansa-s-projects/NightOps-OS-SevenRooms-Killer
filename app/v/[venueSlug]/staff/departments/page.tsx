@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
@@ -208,14 +208,7 @@ export default function DepartmentsRolesPage() {
   }, []);
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Departments & Roles"
@@ -482,6 +475,6 @@ export default function DepartmentsRolesPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

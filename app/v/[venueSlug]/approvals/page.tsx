@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { ApprovalsRepository } from "@/lib/repositories/approvals";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -51,14 +51,22 @@ export default function ApprovalsPage() {
     if (!organizationId) return;
     try {
       setLoading(true);
-      const data = await ApprovalsRepository.list(supabase, {
-        organizationId,
-        venueId,
-        status: statusFilter || undefined,
-      });
-      setApprovals(data || []);
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Request timed out")), 15000)
+      );
+      const data = await Promise.race([
+        ApprovalsRepository.list(supabase, {
+          organizationId,
+          venueId,
+          status: statusFilter || undefined,
+        }),
+        timeoutPromise,
+      ]);
+      setApprovals((data as any[]) || []);
+      setError("");
     } catch (err) {
-      setError("Failed to load approvals");
+      const message = err instanceof Error ? err.message : "Failed to load approvals";
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -150,15 +158,7 @@ export default function ApprovalsPage() {
   }));
 
   return (
-    <main className="app-shell" style={{ "--accent": "#f59e0b" } as React.CSSProperties}>
-      <CommandSidebar
-        venue={venueSlug}
-        collapsed={false}
-        mobileOpen={false}
-        onToggleCollapse={() => {}}
-        onMobileClose={() => {}}
-      />
-      <section className="workspace">
+    <section className="workspace">
         <CommandHeader
           title="Approvals"
           subtitle="WORKFLOW & DECISION TRACKING"
@@ -198,10 +198,10 @@ export default function ApprovalsPage() {
           </div>
 
           {loading ? (
-            <div className="text-center py-12 text-gray-400">Loading approvals...</div>
+            <PageSkeleton venue={venueSlug} lines={5} />
           ) : tableRows.length === 0 ? (
             <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
-              No approvals found
+              <PageEmpty message="No approvals found" />
             </div>
           ) : (
             <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
@@ -210,6 +210,5 @@ export default function ApprovalsPage() {
           )}
         </PageWrapper>
       </section>
-    </main>
   );
 }

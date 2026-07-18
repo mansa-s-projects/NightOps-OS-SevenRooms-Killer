@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { FloorRepository } from "@/lib/repositories/floor";
@@ -110,8 +110,7 @@ export default function ZonesPage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+    <>
       <section className="workspace flex flex-col">
         <CommandHeader title="Zones & Sections" subtitle="SPATIAL ORGANIZATION" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 
@@ -349,6 +348,6 @@ export default function ZonesPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }

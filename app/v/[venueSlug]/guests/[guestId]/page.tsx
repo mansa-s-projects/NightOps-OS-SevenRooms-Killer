@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
@@ -58,8 +58,7 @@ export default function GuestProfilePage() {
   };
 
   return (
-    <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+    <>
       <section className="workspace">
         <CommandHeader title="Guest Profile" subtitle={guest.name.toUpperCase()} query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
         
@@ -151,6 +150,6 @@ export default function GuestProfilePage() {
 
         </div>
       </section>
-    </main>
+    </>
   );
 }

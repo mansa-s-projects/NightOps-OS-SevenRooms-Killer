@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { CommandSidebar } from "@/components/layout/CommandSidebar";
+
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 
@@ -238,14 +238,7 @@ export default function NotificationsPage() {
   ];
 
   return (
-    <main className="app-shell" style={{ "--accent": "#8b5cf6" } as React.CSSProperties}>
-      <CommandSidebar
-              venue={venueSlug}
-              collapsed={false}
-              mobileOpen={false}
-              onToggleCollapse={() => {}}
-              onMobileClose={() => {}}
-            />
+    <>
       <section className="workspace">
         <CommandHeader
           title="Notifications"
@@ -436,6 +429,6 @@ export default function NotificationsPage() {
           ✓ {toast}
         </div>
       )}
-    </main>
+    </>
   );
 }

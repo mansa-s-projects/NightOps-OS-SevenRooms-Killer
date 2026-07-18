@@ -17,7 +17,7 @@ export default function MarketplacePage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#5588d8" } as React.CSSProperties}>
-      <CommandSidebar venue="group" collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
+      <CommandSidebar />
       
       <section className="workspace flex flex-col">
         {/* Simple Header */}
