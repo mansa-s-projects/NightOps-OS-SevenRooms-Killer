@@ -240,11 +240,12 @@ export default function NotificationsPage() {
   return (
     <main className="app-shell" style={{ "--accent": "#8b5cf6" } as React.CSSProperties}>
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/notifications`)}
-        active="notifications"
-        onNavChange={() => {}}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Notifications"

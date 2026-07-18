@@ -196,9 +196,10 @@ export default function IncidentsPage() {
     <main className="app-shell" style={{ "--accent": "#ef4444" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/incidents`)}
-        active="incidents"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

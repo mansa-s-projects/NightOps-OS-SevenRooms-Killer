@@ -207,9 +207,10 @@ export default function FloorPage() {
     <main className="app-shell" style={{ "--accent": "#57c98a" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/floor`)}
-        active="floor"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

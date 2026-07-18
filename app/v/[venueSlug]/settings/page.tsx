@@ -357,7 +357,7 @@ export default function SettingsPage() {
   if (loading) {
     return (
       <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/settings`)} active="settings" onNavChange={() => {}} />
+        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
         <section className="workspace">
           <CommandHeader title="Settings" subtitle="VENUE CONFIGURATION" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ padding: "40px" }}>
@@ -371,11 +371,12 @@ export default function SettingsPage() {
   return (
     <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/settings`)}
-        active="settings"
-        onNavChange={() => {}}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Settings"

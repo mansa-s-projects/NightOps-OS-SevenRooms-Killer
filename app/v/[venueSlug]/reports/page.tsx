@@ -291,11 +291,12 @@ export default function ReportsPage() {
   return (
     <main className="app-shell" style={{ "--accent": "#3b82f6" } as React.CSSProperties}>
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/reports`)}
-        active="reports"
-        onNavChange={() => {}}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Reports"

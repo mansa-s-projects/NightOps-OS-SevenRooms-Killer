@@ -9,7 +9,7 @@ export default function WebhooksPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#a555d8" } as React.CSSProperties}>
-      <CommandSidebar active={activeNav} onNavChange={(n) => setActiveNav(n)} venue="group" onVenueChange={() => {}} />
+      <CommandSidebar venue="group" collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       
       <section className="workspace flex flex-col">
         <header className="h-16 bg-[#151515] border-b border-[#333] flex items-center justify-between px-6 shrink-0">

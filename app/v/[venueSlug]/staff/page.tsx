@@ -293,9 +293,10 @@ export default function WorkforceCommandPage() {
     <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/staff`)}
-        active="staff"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

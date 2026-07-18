@@ -207,9 +207,10 @@ export default function SchedulePage() {
     <main className="app-shell" style={{ "--accent": "#3b82f6" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/staff/schedule`)}
-        active="staff"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

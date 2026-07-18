@@ -94,7 +94,7 @@ export default function LiveFloorPage() {
   if (loading) {
     return (
       <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/floor/live`)} active="floor" onNavChange={() => {}} />
+        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
         <section className="workspace">
           <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -108,7 +108,7 @@ export default function LiveFloorPage() {
   if (!floorPlan) {
     return (
       <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-        <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/floor/live`)} active="floor" onNavChange={() => {}} />
+        <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
         <section className="workspace">
           <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -124,7 +124,7 @@ export default function LiveFloorPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/floor/live`)} active="floor" onNavChange={() => {}} />
+      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       <section className="workspace flex flex-col">
         <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
 

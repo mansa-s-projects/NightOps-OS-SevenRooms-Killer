@@ -108,7 +108,7 @@ export default function TeamDirectoryPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/staff/team`)} active="staff" onNavChange={() => {}} />
+      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       <section className="workspace">
         <CommandHeader title="Team Directory" subtitle="COMPLETE STAFF PROFILES" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 

@@ -19,6 +19,7 @@ interface ExpandableNavGroupProps {
   children: NavChild[];
   active?: boolean;
   persistCollapsed?: boolean;
+  collapsed?: boolean;
 }
 
 export function ExpandableNavGroup({

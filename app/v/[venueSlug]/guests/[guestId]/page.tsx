@@ -59,7 +59,7 @@ export default function GuestProfilePage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push("/v/" + v + "/guests")} active={active} onNavChange={(n) => setActive(n)} />
+      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       <section className="workspace">
         <CommandHeader title="Guest Profile" subtitle={guest.name.toUpperCase()} query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
         

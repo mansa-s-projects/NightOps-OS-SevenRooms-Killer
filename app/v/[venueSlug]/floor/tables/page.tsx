@@ -120,7 +120,7 @@ export default function TableInventoryPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/floor/tables`)} active="floor" onNavChange={() => {}} />
+      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       <section className="workspace flex flex-col">
         <CommandHeader title="Table Inventory" subtitle="COMPLETE TABLE MANAGEMENT" query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 

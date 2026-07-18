@@ -177,9 +177,10 @@ export default function GuestDirectoryPage() {
     <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/guests`)}
-        active="guests"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

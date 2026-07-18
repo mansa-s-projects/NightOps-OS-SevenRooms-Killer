@@ -153,9 +153,10 @@ export default function ApprovalsPage() {
     <main className="app-shell" style={{ "--accent": "#f59e0b" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/approvals`)}
-        active="approvals"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

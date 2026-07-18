@@ -191,9 +191,10 @@ export default function PromotersPage() {
     <main className="app-shell" style={{ "--accent": "#a555d8" } as React.CSSProperties}>
       <CommandSidebar
         venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/promoters`)}
-        active="promoters"
-        onNavChange={() => {}}
+        collapsed={false}
+        mobileOpen={false}
+        onToggleCollapse={() => {}}
+        onMobileClose={() => {}}
       />
       <section className="workspace">
         <CommandHeader

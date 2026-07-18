@@ -143,11 +143,12 @@ export default function VenueCommandPage() {
   return (
     <main className="app-shell" style={{ "--accent": accentColor } as React.CSSProperties}>
       <CommandSidebar
-        venue={venue.id}
-        onVenueChange={() => {}}
-        active="command"
-        onNavChange={() => {}}
-      />
+              venue={venue.id}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
 
       <section className="workspace md:ml-[280px]">
         <CommandHeader

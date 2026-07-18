@@ -285,11 +285,12 @@ export default function SocialPage() {
   return (
     <main className="app-shell" style={{ "--accent": "#d8aa55" } as React.CSSProperties}>
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/social`)}
-        active="social"
-        onNavChange={() => {}}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Social Command"

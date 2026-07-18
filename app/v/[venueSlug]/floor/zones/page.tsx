@@ -111,7 +111,7 @@ export default function ZonesPage() {
 
   return (
     <main className="app-shell" style={{ "--accent": "#eb5b5b" } as React.CSSProperties}>
-      <CommandSidebar venue={venueSlug} onVenueChange={(v) => router.push(`/v/${v}/floor/zones`)} active="floor" onNavChange={() => {}} />
+      <CommandSidebar venue={venueSlug} collapsed={false} mobileOpen={false} onToggleCollapse={() => {}} onMobileClose={() => {}} />
       <section className="workspace flex flex-col">
         <CommandHeader title="Zones & Sections" subtitle="SPATIAL ORGANIZATION" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={handleAddClick} />
 

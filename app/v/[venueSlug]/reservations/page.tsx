@@ -218,11 +218,12 @@ export default function ReservationsPage() {
       style={{ "--accent": "#57c98a" } as React.CSSProperties}
     >
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push("/v/" + v + "/reservations")}
-        active={active}
-        onNavChange={(n) => setActive(n)}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Reservations"

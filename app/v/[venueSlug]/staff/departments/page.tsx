@@ -210,11 +210,12 @@ export default function DepartmentsRolesPage() {
   return (
     <main className="app-shell" style={{ "--accent": "#d4a94d" } as React.CSSProperties}>
       <CommandSidebar
-        venue={venueSlug}
-        onVenueChange={(v) => router.push(`/v/${v}/staff/departments`)}
-        active="staff"
-        onNavChange={() => {}}
-      />
+              venue={venueSlug}
+              collapsed={false}
+              mobileOpen={false}
+              onToggleCollapse={() => {}}
+              onMobileClose={() => {}}
+            />
       <section className="workspace">
         <CommandHeader
           title="Departments & Roles"
