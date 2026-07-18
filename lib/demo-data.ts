@@ -1,4 +1,66 @@
 import type { Venue, VenueKey } from "./types";
+
+export interface DepartmentDef {
+  id: string;
+  name: string;
+  description: string;
+  headcount: number;
+}
+
+export interface StaffRoleDef {
+  id: string;
+  title: string;
+  department: string;
+  description: string;
+}
+
+export const workforceDepartments: DepartmentDef[] = [
+  { id: "dept-leadership", name: "Leadership", description: "General management and shift leadership", headcount: 5 },
+  { id: "dept-hostess", name: "Hostess", description: "Front-of-house greeting and seating", headcount: 4 },
+  { id: "dept-table-service", name: "Table Service", description: "Floor waitstaff and runner service", headcount: 8 },
+  { id: "dept-bar", name: "Bar", description: "Bartenders, bar backs, and mixologists", headcount: 5 },
+  { id: "dept-vip", name: "VIP Presentation", description: "VIP bottle service and setup", headcount: 3 },
+  { id: "dept-security", name: "Security", description: "Door, floor, and entrance security", headcount: 5 },
+  { id: "dept-housekeeping", name: "Housekeeping", description: "Cleaning and restroom upkeep", headcount: 4 },
+  { id: "dept-kitchen", name: "Kitchen", description: "Culinary and food prep staff", headcount: 5 },
+  { id: "dept-reservations", name: "Reservations", description: "Booking management and guest lists", headcount: 3 },
+  { id: "dept-finance", name: "Finance", description: "Cashiering and end-of-night settlement", headcount: 3 },
+];
+
+export const staffRoles: StaffRoleDef[] = [
+  // Leadership
+  { id: "role-gm", title: "General Manager", department: "Leadership", description: "Overall venue management" },
+  { id: "role-am", title: "Assistant Manager", department: "Leadership", description: "Shift operations management" },
+  { id: "role-dm", title: "Duty Manager", department: "Leadership", description: "Floor duty oversight" },
+  // Hostess
+  { id: "role-hh", title: "Head Hostess", department: "Hostess", description: "Hostess team lead" },
+  { id: "role-hos", title: "Hostess", department: "Hostess", description: "Guest greeting and seating" },
+  // Table Service
+  { id: "role-hw", title: "Head Waiter", department: "Table Service", description: "Waitstaff supervisor" },
+  { id: "role-sw", title: "Senior Waiter", department: "Table Service", description: "Senior floor service" },
+  { id: "role-w", title: "Waiter", department: "Table Service", description: "General floor service" },
+  { id: "role-runner", title: "Runner", department: "Table Service", description: "Food and drink runner" },
+  // Bar
+  { id: "role-bl", title: "Bar Lead", department: "Bar", description: "Bar team supervisor" },
+  { id: "role-bt", title: "Bartender", department: "Bar", description: "Drink preparation and service" },
+  { id: "role-bb", title: "Bar Back", department: "Bar", description: "Bar support and stocking" },
+  // VIP
+  { id: "role-vip-host", title: "VIP Host", department: "VIP Presentation", description: "VIP guest management" },
+  { id: "role-vip-setup", title: "VIP Setup", department: "VIP Presentation", description: "VIP table preparation" },
+  // Security
+  { id: "role-sl", title: "Security Lead", department: "Security", description: "Security team lead" },
+  { id: "role-so", title: "Security Officer", department: "Security", description: "Floor and door security" },
+  // Housekeeping
+  { id: "role-hk", title: "Housekeeper", department: "Housekeeping", description: "Cleaning and maintenance" },
+  // Kitchen
+  { id: "role-chef", title: "Chef", department: "Kitchen", description: "Food preparation" },
+  { id: "role-kitchen", title: "Kitchen Staff", department: "Kitchen", description: "Kitchen support" },
+  // Reservations
+  { id: "role-res", title: "Reservations Agent", department: "Reservations", description: "Booking management" },
+  // Finance
+  { id: "role-cashier", title: "Cashier", department: "Finance", description: "POS and cash handling" },
+];
+
 export const venues: Record<VenueKey,Venue> = {
   group:{name:"NightOps Group",short:"N",accent:"#d8aa55",location:"Dubai, UAE"},
   ora:{name:"ORA Club Dubai",short:"O",accent:"#d9ad61",location:"Al Habtoor City"},
@@ -337,54 +399,7 @@ export const getWorkforceStaff = (venue: VenueKey): WorkforceStaffMember[] => {
   }
 };
 
-export const workforceDepartments = [
-  { id: "dept-1", name: "Leadership", type: "leadership", manager: "Ahmed Al-Mansouri" },
-  { id: "dept-2", name: "Hostess & Guest Relations", type: "hostess", manager: "Nadia Rahal" },
-  { id: "dept-3", name: "Table Service", type: "table_service", manager: "Karim Jaber" },
-  { id: "dept-4", name: "Bar", type: "bar", manager: "Yousef Kamal" },
-  { id: "dept-5", name: "VIP Presentation", type: "vip", manager: "Leila Al-Mansouri" },
-  { id: "dept-6", name: "Security & Safety", type: "security", manager: "David M." },
-  { id: "dept-7", name: "Housekeeping", type: "housekeeping", manager: "Fatima Al-Shammari" },
-  { id: "dept-8", name: "Kitchen & Culinary", type: "kitchen", manager: "Marco Silva" },
-  { id: "dept-9", name: "Reservations & Sales", type: "reservations", manager: "Lina Saad" },
-  { id: "dept-10", name: "Finance & Admin", type: "finance", manager: "Sara B." },
-];
-
-export const staffRoles = [
-  { id: "role-1", department: "leadership", title: "General Manager", level: 5 },
-  { id: "role-2", department: "leadership", title: "Venue Manager", level: 4 },
-  { id: "role-3", department: "leadership", title: "Operations Manager", level: 4 },
-  { id: "role-4", department: "leadership", title: "Night Manager", level: 3 },
-  { id: "role-5", department: "leadership", title: "Duty Manager", level: 3 },
-  { id: "role-6", department: "hostess", title: "Head Hostess", level: 3 },
-  { id: "role-7", department: "hostess", title: "Senior Hostess", level: 2 },
-  { id: "role-8", department: "hostess", title: "Hostess", level: 1 },
-  { id: "role-9", department: "hostess", title: "VIP Hostess", level: 2 },
-  { id: "role-10", department: "table_service", title: "Head Waiter", level: 3 },
-  { id: "role-11", department: "table_service", title: "Senior Waiter", level: 2 },
-  { id: "role-12", department: "table_service", title: "Waiter", level: 1 },
-  { id: "role-13", department: "table_service", title: "Runner", level: 1 },
-  { id: "role-14", department: "table_service", title: "Busser", level: 1 },
-  { id: "role-15", department: "bar", title: "Bar Manager", level: 4 },
-  { id: "role-16", department: "bar", title: "Head Bartender", level: 3 },
-  { id: "role-17", department: "bar", title: "Bartender", level: 1 },
-  { id: "role-18", department: "bar", title: "Barback", level: 1 },
-  { id: "role-19", department: "vip", title: "Champagne Presenter", level: 2 },
-  { id: "role-20", department: "vip", title: "VIP Service Performer", level: 2 },
-  { id: "role-21", department: "vip", title: "Dancer", level: 1 },
-  { id: "role-22", department: "security", title: "Head of Security", level: 4 },
-  { id: "role-23", department: "security", title: "Security Lead", level: 3 },
-  { id: "role-24", department: "security", title: "Door Security", level: 1 },
-  { id: "role-25", department: "security", title: "Floor Security", level: 1 },
-  { id: "role-26", department: "housekeeping", title: "Housekeeping Supervisor", level: 3 },
-  { id: "role-27", department: "housekeeping", title: "Senior Cleaner", level: 2 },
-  { id: "role-28", department: "housekeeping", title: "Cleaner", level: 1 },
-  { id: "role-29", department: "kitchen", title: "Executive Chef", level: 5 },
-  { id: "role-30", department: "kitchen", title: "Head Chef", level: 4 },
-  { id: "role-31", department: "kitchen", title: "Sous Chef", level: 3 },
-  { id: "role-32", department: "kitchen", title: "Chef de Partie", level: 2 },
-  { id: "role-33", department: "kitchen", title: "Kitchen Porter", level: 1 },
-];
+/* workforceDepartments and staffRoles are defined above with proper types */
 
 export const venueZones = {
   ora: [

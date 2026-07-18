@@ -46,32 +46,44 @@ export default function LiveFloorPage() {
   const [tableStatuses, setTableStatuses] = useState<Record<string, TableStatusType>>({});
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const canvasRef = useRef<HTMLDivElement>(null);
 
   // Load floor and table data
   useEffect(() => {
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      if (!cancelled) { setLoading(false); setError("Request timed out loading floor data."); }
+    }, 15000);
+
     const loadData = async () => {
       try {
         setLoading(true);
         const plan = await FloorRepository.getActiveFloorPlan(venueSlug);
+        if (cancelled) return;
         setFloorPlan(plan);
 
         // Load table statuses
         const tables = await TableRepository.list(venueSlug);
+        if (cancelled) return;
         const statuses: Record<string, TableStatusType> = {};
         for (const table of tables) {
           const status = await TableRepository.getStatus(table.id, venueSlug);
           if (status) statuses[table.id] = status;
         }
-        setTableStatuses(statuses);
+        if (!cancelled) setTableStatuses(statuses);
       } catch (err) {
-        console.error("Failed to load floor data:", err);
+        if (!cancelled) {
+          console.error("Failed to load floor data:", err);
+          setError("Failed to load floor data.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) { setLoading(false); clearTimeout(timeout); }
       }
     };
 
     loadData();
+    return () => { cancelled = true; clearTimeout(timeout); };
   }, [venueSlug]);
 
   const handleTableClick = (tableId: string) => {
@@ -97,6 +109,20 @@ export default function LiveFloorPage() {
           <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
           <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             <div style={{ color: "#6b7280", fontSize: "14px" }}>Loading floor plan...</div>
+          </PageWrapper>
+        </section>
+      </>
+    );
+  }
+
+  if (error) {
+    return (
+      <>
+        <section className="workspace">
+          <CommandHeader title="Live Floor" subtitle="OPERATIONAL COMMAND" query="" onQueryChange={() => {}} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
+          <PageWrapper style={{ display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "16px" }}>
+            <div style={{ color: "#ef4444", fontSize: "14px" }}>{error}</div>
+            <button onClick={() => window.location.reload()} style={{ padding: "8px 16px", background: "#333", border: "1px solid #555", borderRadius: "4px", color: "white", cursor: "pointer", fontSize: "12px" }}>Retry</button>
           </PageWrapper>
         </section>
       </>
@@ -207,7 +233,8 @@ export default function LiveFloorPage() {
               {(() => {
                 const selectedTable = tables.find((t: any) => t.id === selectedTableId);
                 const tableStatus = tableStatuses[selectedTableId];
-                const colors = TABLE_STATUS_COLORS[tableStatus?.status || "available"];
+                const currentStatus = tableStatus?.status || "available";
+                const colors = TABLE_STATUS_COLORS[currentStatus];
 
                 return (
                   <>
@@ -255,15 +282,21 @@ export default function LiveFloorPage() {
                         </div>
                       )}
 
-                      {/* Actions */}
+                      {/* Actions — proper per-status action buttons */}
                       <div className="space-y-2 pt-4 border-t border-[#333]">
-                        {tableStatus?.status === "available" ? (
+                        {currentStatus === "available" && (
                           <>
                             <button
                               onClick={() => handleStatusChange(selectedTableId, "reserved")}
                               className="w-full px-3 py-2 text-sm bg-[#e4a94d] text-black font-semibold rounded hover:bg-[#f4b95d] transition-colors"
                             >
-                              Mark as Reserved
+                              Create Reservation
+                            </button>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "seated")}
+                              className="w-full px-3 py-2 text-sm bg-[#a555d8] text-white font-semibold rounded hover:bg-[#b565e0] transition-colors"
+                            >
+                              Seat Walk In
                             </button>
                             <button
                               onClick={() => handleStatusChange(selectedTableId, "held")}
@@ -271,14 +304,27 @@ export default function LiveFloorPage() {
                             >
                               Place Hold
                             </button>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "seated")}
+                              className="w-full px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded transition-colors"
+                            >
+                              Mark Occupied
+                            </button>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "blocked")}
+                              className="w-full px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded transition-colors"
+                            >
+                              Block Table
+                            </button>
                           </>
-                        ) : tableStatus?.status === "reserved" ? (
+                        )}
+                        {currentStatus === "held" && (
                           <>
                             <button
-                              onClick={() => handleStatusChange(selectedTableId, "arrived")}
-                              className="w-full px-3 py-2 text-sm bg-[#a555d8] text-white font-semibold rounded hover:bg-[#b565e0] transition-colors"
+                              onClick={() => handleStatusChange(selectedTableId, "reserved")}
+                              className="w-full px-3 py-2 text-sm bg-[#e4a94d] text-black font-semibold rounded hover:bg-[#f4b95d] transition-colors"
                             >
-                              Mark Arrived
+                              Convert to Reservation
                             </button>
                             <button
                               onClick={() => handleStatusChange(selectedTableId, "available")}
@@ -287,34 +333,93 @@ export default function LiveFloorPage() {
                               Release Hold
                             </button>
                           </>
-                        ) : tableStatus?.status === "arrived" ? (
+                        )}
+                        {currentStatus === "reserved" && (
+                          <>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "arrived")}
+                              className="w-full px-3 py-2 text-sm bg-[#a555d8] text-white font-semibold rounded hover:bg-[#b565e0] transition-colors"
+                            >
+                              Check In Guest
+                            </button>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "available")}
+                              className="w-full px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded transition-colors"
+                            >
+                              Release (Cancel)
+                            </button>
+                          </>
+                        )}
+                        {currentStatus === "arrived" && (
                           <button
                             onClick={() => handleStatusChange(selectedTableId, "seated")}
                             className="w-full px-3 py-2 text-sm bg-[#a555d8] text-white font-semibold rounded hover:bg-[#b565e0] transition-colors"
                           >
                             Seat Party
                           </button>
-                        ) : tableStatus?.status === "seated" ? (
+                        )}
+                        {currentStatus === "seated" && (
                           <>
                             <button
                               onClick={() => handleStatusChange(selectedTableId, "open")}
                               className="w-full px-3 py-2 text-sm bg-[#8b5cf6] text-white font-semibold rounded hover:bg-[#9b6cf6] transition-colors"
                             >
-                              Open Check
+                              Open Table Command
                             </button>
                             <button
                               onClick={() => handleStatusChange(selectedTableId, "cleaning_required")}
                               className="w-full px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded transition-colors"
                             >
-                              Cleaning Req.
+                              Request Cleaning
                             </button>
                           </>
-                        ) : (
+                        )}
+                        {currentStatus === "open" && (
+                          <>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "cleaning_required")}
+                              className="w-full px-3 py-2 text-sm bg-[#222] hover:bg-[#333] border border-[#333] text-white rounded transition-colors"
+                            >
+                              Request Cleaning
+                            </button>
+                            <button
+                              onClick={() => handleStatusChange(selectedTableId, "available")}
+                              className="w-full px-3 py-2 text-sm bg-[#57c98a] text-black font-semibold rounded hover:bg-[#67d99a] transition-colors"
+                            >
+                              Mark Available
+                            </button>
+                          </>
+                        )}
+                        {currentStatus === "cleaning_required" && (
                           <button
                             onClick={() => handleStatusChange(selectedTableId, "available")}
                             className="w-full px-3 py-2 text-sm bg-[#57c98a] text-black font-semibold rounded hover:bg-[#67d99a] transition-colors"
                           >
                             Mark Available
+                          </button>
+                        )}
+                        {currentStatus === "maintenance" && (
+                          <button
+                            onClick={() => handleStatusChange(selectedTableId, "available")}
+                            className="w-full px-3 py-2 text-sm bg-[#57c98a] text-black font-semibold rounded hover:bg-[#67d99a] transition-colors"
+                          >
+                            Mark Available
+                          </button>
+                        )}
+                        {currentStatus === "blocked" && (
+                          <button
+                            onClick={() => handleStatusChange(selectedTableId, "available")}
+                            className="w-full px-3 py-2 text-sm bg-[#57c98a] text-black font-semibold rounded hover:bg-[#67d99a] transition-colors"
+                          >
+                            Unblock Table
+                          </button>
+                        )}
+                        {currentStatus === "closed" && (
+                          <button
+                            onClick={() => handleStatusChange(selectedTableId, "available")}
+                            className="w-full px-3 py-2 text-sm bg-[#57c98a] text-black font-semibold rounded hover:bg-[#67d99a] transition-colors"
+                          >
+                            Reopen Table
                           </button>
                         )}
                       </div>

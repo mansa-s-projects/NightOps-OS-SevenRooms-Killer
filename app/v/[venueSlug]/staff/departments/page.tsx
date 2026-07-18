@@ -53,8 +53,8 @@ export default function DepartmentsRolesPage() {
     const loadData = async () => {
       try {
         setLoading(true);
-        setDepartments(workforceDepartments);
-        setRoles(staffRoles);
+        setDepartments(workforceDepartments as any);
+                setRoles(staffRoles as any);
         setStaff(getWorkforceStaff(venueSlug));
         setError("");
       } catch (err) {

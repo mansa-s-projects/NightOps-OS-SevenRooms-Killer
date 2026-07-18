@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { workforceDepartments, staffRoles } from "@/lib/demo-data";
+import { useState, useEffect } from "react";
+import { workforceDepartments, staffRoles, type StaffRoleDef, type DepartmentDef } from "@/lib/demo-data";
 import type { WorkforceStaffMember, VenueKey } from "@/lib/types";
 import type { StaffCreateInput, StaffUpdateInput } from "@/lib/repositories/staff";
 
@@ -12,6 +12,10 @@ interface AddStaffModalProps {
   onSave: (input: StaffCreateInput | (StaffUpdateInput & { id: string })) => Promise<void>;
   initialData?: WorkforceStaffMember;
   isEditing?: boolean;
+  /** Optional Supabase client for DB-driven role/department fetching */
+  supabase?: any;
+  /** Organization ID — required when using DB-driven role fetching */
+  orgId?: string | null;
 }
 
 const EMPLOYMENT_TYPES = ["full_time", "part_time", "temporary", "contractor", "performer"] as const;
@@ -23,9 +27,52 @@ export function AddStaffModal({
   onSave,
   initialData,
   isEditing = false,
+  supabase,
+  orgId,
 }: AddStaffModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // DB-fetched roles/departments (fall back to demo data when Supabase not provided)
+  const [dbDepartments, setDbDepartments] = useState<DepartmentDef[]>([]);
+  const [dbRoles, setDbRoles] = useState<StaffRoleDef[]>([]);
+  const [fetchingData, setFetchingData] = useState(false);
+
+  // Try to load roles/departments from Supabase on mount
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!supabase || !orgId) {
+      // No DB available — use demo data (sets empty arrays, so demo data fallback kicks in)
+      setDbDepartments([]);
+      setDbRoles([]);
+      return;
+    }
+    (async () => {
+      setFetchingData(true);
+      try {
+        // Try roles table first, then venue_roles
+        const [deptRes, roleRes] = await Promise.all([
+          (supabase as any).from("departments").select("id, name, description, headcount").eq("org_id", orgId),
+          (supabase as any).from("roles").select("id, title, department, description").eq("org_id", orgId),
+        ]);
+
+        if (!deptRes.error && deptRes.data?.length > 0) {
+          setDbDepartments(deptRes.data);
+        }
+        if (!roleRes.error && roleRes.data?.length > 0) {
+          setDbRoles(roleRes.data);
+        }
+      } catch {
+        // Silently fall through to demo data
+      } finally {
+        setFetchingData(false);
+      }
+    })();
+  }, [isOpen, supabase, orgId]);
+
+  // Use DB data if available, otherwise fall back to demo data
+  const departments = dbDepartments.length > 0 ? dbDepartments : workforceDepartments;
+  const roles = dbRoles.length > 0 ? dbRoles : staffRoles;
 
   const [formData, setFormData] = useState<
     StaffCreateInput & { id?: string }
@@ -85,7 +132,7 @@ export function AddStaffModal({
 
   if (!isOpen) return null;
 
-  const deptRoles = staffRoles.filter(
+  const deptRoles = roles.filter(
     (r) => r.department === formData.department
   );
 
@@ -185,7 +232,7 @@ export function AddStaffModal({
                 className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white focus:outline-none focus:border-[#d4a94d]"
               >
                 <option value="">Select Department</option>
-                {workforceDepartments.map((dept) => (
+                {departments.map((dept) => (
                   <option key={dept.id} value={dept.name}>
                     {dept.name}
                   </option>

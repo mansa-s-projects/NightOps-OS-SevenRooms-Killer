@@ -7,6 +7,7 @@ import { AttendanceRepository } from "@/lib/repositories/attendance";
 
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
+import { PageSkeleton, PageEmpty } from "@/components/layout/PageStates";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 export default function AttendancePage() {
@@ -25,21 +26,26 @@ export default function AttendancePage() {
   const [dateTo, setDateTo] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => { if (!cancelled) { setLoading(false); setError("Request timed out"); } }, 15000);
     (async () => {
       try {
-        const { data: venues } = await (supabase as any)
-          .from("venues")
-          .select("id, organization_id")
-          .eq("slug", venueSlug)
-          .single();
-        if (venues) {
-          setVenueId((venues as any).id);
-          setOrganizationId((venues as any).organization_id);
+        let venueRow: any = null;
+        try { const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle(); venueRow = r.data; } catch {}
+        if (!venueRow) { try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0] || j.venue || j.data; } } catch {} }
+        if (!cancelled && venueRow) {
+          setVenueId((venueRow as any).id);
+          setOrganizationId((venueRow as any).organization_id);
+        } else if (!cancelled && !venueRow) {
+          setError("Venue not found");
+          if (!cancelled) setLoading(false);
         }
       } catch (err) {
-        setError("Failed to load venue");
+        if (!cancelled) setError("Failed to load venue");
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [venueSlug]);
 
   useEffect(() => {
@@ -123,8 +129,7 @@ export default function AttendancePage() {
   }));
 
   return (
-    <>
-      <section className="workspace">
+    <section className="workspace">
         <CommandHeader
           title="Attendance Tracking"
           subtitle="DAILY CHECK-IN/OUT"
@@ -164,11 +169,9 @@ export default function AttendancePage() {
           </div>
 
           {loading ? (
-            <div className="text-center py-12 text-gray-400">Loading attendance...</div>
+            <PageSkeleton lines={5} />
           ) : tableRows.length === 0 ? (
-            <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
-              No attendance records found
-            </div>
+            <PageEmpty message="No ORA attendance records for the selected date." />
           ) : (
             <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
               <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
@@ -176,6 +179,5 @@ export default function AttendancePage() {
           )}
         </PageWrapper>
       </section>
-    </>
   );
 }

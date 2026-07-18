@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { ShiftsRepository } from "@/lib/repositories/shifts";
@@ -9,6 +9,32 @@ import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
+/** Resolve venue by slug using maybeSingle() with API fallback */
+async function resolveVenue(supabase: any, slug: string): Promise<{ id: string; organization_id: string } | null> {
+  const { data: venue } = await (supabase as any)
+    .from("venues")
+    .select("id, organization_id")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (venue) return venue as any;
+
+  try {
+    const res = await fetch(`/api/venues?slug=${encodeURIComponent(slug)}`);
+    if (res.ok) {
+      const body = await res.json();
+      if (body?.success && body?.venues?.length > 0) {
+        return { id: body.venues[0].id, organization_id: body.venues[0].organization_id };
+      }
+    }
+  } catch {
+    // swallow
+  }
+  return null;
+}
+
+type PageState = "loading-venue" | "loading-shifts" | "venue-error" | "shifts-error" | "no-shifts" | "ready";
+
 export default function SchedulePage() {
   const params = useParams();
   const router = useRouter();
@@ -16,7 +42,7 @@ export default function SchedulePage() {
   const venueSlug = (params?.venueSlug as string) || "ora";
 
   const [shifts, setShifts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<PageState>("loading-venue");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [venueId, setVenueId] = useState("");
@@ -30,46 +56,73 @@ export default function SchedulePage() {
     section: "",
     status: "scheduled",
   });
+  const cancelledRef = useRef(false);
 
+  // Resolve venue
   useEffect(() => {
+    cancelledRef.current = false;
+    const timeout = setTimeout(() => {
+      if (!cancelledRef.current) { setState("venue-error"); setError("Request timed out"); }
+    }, 15000);
+
     (async () => {
       try {
-        const { data: venues } = await (supabase as any)
-          .from("venues")
-          .select("id, organization_id")
-          .eq("slug", venueSlug)
-          .single();
-        if (venues) {
-          setVenueId((venues as any).id);
-          setOrganizationId((venues as any).organization_id);
+        const venue = await resolveVenue(supabase, venueSlug);
+        if (cancelledRef.current) return;
+
+        if (venue) {
+          setVenueId(venue.id);
+          setOrganizationId(venue.organization_id);
+          // Transition to shift loading (state updated in the loadShifts effect)
+        } else {
+          setState("venue-error");
+          setError("Venue not found");
         }
       } catch (err) {
-        setError("Failed to load venue");
+        if (!cancelledRef.current) { setState("venue-error"); setError("Failed to load venue"); }
+      } finally {
+        if (!cancelledRef.current) clearTimeout(timeout);
       }
     })();
-  }, [venueSlug]);
 
+    return () => { cancelledRef.current = true; };
+  }, [venueSlug, supabase]);
+
+  // Load shifts once venue is resolved
   useEffect(() => {
-    if (venueId && organizationId) {
-      loadShifts();
-    }
+    if (!venueId || !organizationId) return;
+    loadShifts();
   }, [venueId, organizationId]);
 
   const loadShifts = useCallback(async () => {
     if (!venueId || !organizationId) return;
+    const timeout = setTimeout(() => {
+      if (!cancelledRef.current) { setState("shifts-error"); setError("Request timed out loading shifts"); }
+    }, 15000);
+
     try {
-      setLoading(true);
+      setState("loading-shifts");
       const data = await ShiftsRepository.list(supabase, {
         organizationId,
         venueId,
       });
-      setShifts(data || []);
-      setError("");
+      if (!cancelledRef.current) {
+        setShifts(data || []);
+        setError("");
+        if (!data || data.length === 0) {
+          setState("no-shifts");
+        } else {
+          setState("ready");
+        }
+      }
     } catch (err) {
-      console.error("Failed to load shifts:", err);
-      setError("Failed to load shifts");
+      if (!cancelledRef.current) {
+        console.error("Failed to load shifts:", err);
+        setState("shifts-error");
+        setError("Failed to load shifts");
+      }
     } finally {
-      setLoading(false);
+      if (!cancelledRef.current) clearTimeout(timeout);
     }
   }, [supabase, organizationId, venueId]);
 
@@ -220,20 +273,33 @@ export default function SchedulePage() {
         />
 
         <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
-          {error && (
+          {/* Error banner — shown for venue or shift errors */}
+          {(state === "venue-error" || state === "shifts-error") && error && (
             <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
               {error}
-              <button onClick={() => setError("")} className="ml-4">Dismiss</button>
+              <button onClick={() => window.location.reload()} className="ml-4 underline">Retry</button>
             </div>
           )}
 
-          {loading ? (
+          {/* Loading venue */}
+          {state === "loading-venue" && (
+            <div className="text-center py-12 text-gray-400">Loading venue...</div>
+          )}
+
+          {/* Loading shifts */}
+          {state === "loading-shifts" && (
             <div className="text-center py-12 text-gray-400">Loading shifts...</div>
-          ) : tableRows.length === 0 ? (
+          )}
+
+          {/* No shifts — only show when venue resolved but no shifts */}
+          {state === "no-shifts" && (
             <div className="text-center py-12 bg-[#1a1a1a] border border-[#333] rounded text-gray-400">
               No shifts found
             </div>
-          ) : (
+          )}
+
+          {/* Ready — show table */}
+          {state === "ready" && tableRows.length > 0 && (
             <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
               <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
             </div>

@@ -46,6 +46,7 @@ const mainNav: NavItem[] = [
   { id: "approvals", label: "Approvals", icon: "✓", href: "/v/[venueSlug]/approvals", badge: 0 },
   { id: "incidents", label: "Incidents", icon: "△", href: "/v/[venueSlug]/incidents", badge: 0, badgeClass: "danger" },
   { id: "social", label: "Social Command", icon: "◎", href: "/v/[venueSlug]/social" },
+  { id: "show-command", label: "Show Command", icon: "🎭", href: "/v/[venueSlug]/show-command" },
   { id: "reports", label: "Reports", icon: "▥", href: "/v/[venueSlug]/reports" },
   { id: "white-label", label: "White Label", icon: "✦", href: "/v/[venueSlug]/white-label" },
 ];

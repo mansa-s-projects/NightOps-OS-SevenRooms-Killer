@@ -7,12 +7,14 @@ import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { AddStaffModal } from "@/components/staff/AddStaffModal";
 import { StaffRepository } from "@/lib/repositories/staff";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import type { WorkforceStaffMember, VenueKey } from "@/lib/types";
 import type { StaffCreateInput, StaffUpdateInput } from "@/lib/repositories/staff";
 
 export default function TeamDirectoryPage() {
   const params = useParams();
   const router = useRouter();
+  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as VenueKey) || "ora";
   const [query, setQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState<string | null>(null);
@@ -22,23 +24,27 @@ export default function TeamDirectoryPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<WorkforceStaffMember | null>(null);
   const [toast, setToast] = useState("");
+  const [orgId, setOrgId] = useState<string | null>(null);
 
-  // Load staff data
+  // Load staff data and resolve orgId for role dropdown
   useEffect(() => {
-    const loadStaff = async () => {
+    const load = async () => {
       try {
         setLoading(true);
-        const data = await StaffRepository.list(venueSlug);
-        setStaff(data);
+        const [staffData, venueRes] = await Promise.all([
+          StaffRepository.list(venueSlug),
+          (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).single(),
+        ]);
+        setStaff(staffData);
+        if (venueRes.data) setOrgId(venueRes.data.organization_id);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load staff");
+        setError(err instanceof Error ? err.message : "Failed to load data");
       } finally {
         setLoading(false);
       }
     };
-
-    loadStaff();
-  }, [venueSlug]);
+    load();
+  }, [venueSlug, supabase]);
 
   const filteredStaff = useMemo(() => {
     return staff.filter((s) => {
@@ -349,6 +355,8 @@ export default function TeamDirectoryPage() {
         onSave={handleSave}
         initialData={editingStaff || undefined}
         isEditing={!!editingStaff}
+        supabase={supabase}
+        orgId={orgId}
       />
     </>
   );

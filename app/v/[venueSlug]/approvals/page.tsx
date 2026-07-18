@@ -24,22 +24,20 @@ export default function ApprovalsPage() {
   const [organizationId, setOrganizationId] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => { if (!cancelled) { setError("Venue lookup timed out"); setLoading(false); } }, 15000);
     (async () => {
       try {
-        const { data: venues } = await (supabase as any)
-          .from("venues")
-          .select("id, organization_id")
-          .eq("slug", venueSlug)
-          .single();
-        if (venues) {
-          setVenueId((venues as any).id);
-          setOrganizationId((venues as any).organization_id);
-        }
-      } catch (err) {
-        setError("Failed to load venue");
-      }
+        let venueRow: any = null;
+        try { const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle(); venueRow = r.data; } catch {}
+        if (!venueRow) { try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0]; } } catch {} }
+        if (!cancelled && venueRow) { setVenueId(venueRow.id); setOrganizationId(venueRow.organization_id); }
+        else if (!cancelled) { setError("Venue not found"); setLoading(false); }
+      } catch { if (!cancelled) { setError("Failed to load venue"); setLoading(false); } }
+      finally { clearTimeout(timer); }
     })();
-  }, [venueSlug]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [venueSlug, supabase]);
 
   useEffect(() => {
     if (organizationId) {

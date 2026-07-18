@@ -3,12 +3,14 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
+import { useSupabaseClient } from '@/lib/hooks/useSupabaseClient';
 import {
   Save,
   Upload,
   Undo2,
   Redo2,
   Eye,
+  EyeOff,
   Send,
   History,
   Table2,
@@ -41,11 +43,24 @@ import {
   Map,
   Columns3,
   Users,
+  Lock,
+  Unlock,
+  ArrowUp,
+  ArrowDown,
+  Move,
+  Crop,
+  Type,
+  Palette,
+  Square,
 } from 'lucide-react';
+
+/* ──────── Types ──────── */
 
 type VenueSection = 'main' | 'vip' | 'stage' | 'bar' | 'entrance' | 'outdoor';
 type FurnitureType = 'table' | 'booth' | 'barstool' | 'partition';
 type FloorElementType = 'table' | 'booth' | 'stage' | 'bar' | 'entrance_marker' | 'vip_area' | 'partition';
+type ZoneType = 'Stage' | 'VIP Area' | 'Bar' | 'Entrance' | 'Main Floor' | 'Terrace' | 'Lounge' | 'DJ Booth' | 'Backstage' | 'Reception' | 'Private Room' | 'Smoking Area' | 'Dance Floor' | 'Custom';
+type BorderStyle = 'solid' | 'dashed' | 'dotted' | 'double';
 
 interface FloorElement {
   id: string;
@@ -60,16 +75,40 @@ interface FloorElement {
   capacity: number;
   color: string;
   locked: boolean;
+  hidden?: boolean;
   notes?: string;
 }
 
 interface Zone {
   id: string;
   name: string;
+  zoneType: ZoneType;
   section: VenueSection;
-  color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  zIndex: number;
+  borderColor: string;
+  backgroundColor: string;
+  backgroundOpacity: number;
+  borderStyle: BorderStyle;
   capacity: number;
-  elements: string[];
+  description: string;
+  isVisible: boolean;
+  isLocked: boolean;
+  moveWithContents: boolean;
+  isNew: boolean;
+}
+
+interface LayerEntry {
+  id: string;
+  type: 'zone' | 'element';
+  label: string;
+  visible: boolean;
+  locked: boolean;
+  zIndex: number;
 }
 
 interface VersionEntry {
@@ -79,6 +118,19 @@ interface VersionEntry {
   author: string;
   published: boolean;
 }
+
+interface HistoryEntry {
+  zones: Zone[];
+  elements: FloorElement[];
+  description: string;
+}
+
+/* ──────── Constants ──────── */
+
+const ZONE_TYPES: ZoneType[] = [
+  'Stage', 'VIP Area', 'Bar', 'Entrance', 'Main Floor', 'Terrace', 'Lounge',
+  'DJ Booth', 'Backstage', 'Reception', 'Private Room', 'Smoking Area', 'Dance Floor', 'Custom',
+];
 
 const SECTION_COLORS: Record<VenueSection, string> = {
   main: '#3b82f6',
@@ -98,11 +150,35 @@ const SECTION_LABELS: Record<VenueSection, string> = {
   outdoor: 'Outdoor',
 };
 
+const ZONE_TYPE_COLORS: Record<ZoneType, string> = {
+  'Stage': '#ef4444',
+  'VIP Area': '#a855f7',
+  'Bar': '#f59e0b',
+  'Entrance': '#10b981',
+  'Main Floor': '#3b82f6',
+  'Terrace': '#06b6d4',
+  'Lounge': '#ec4899',
+  'DJ Booth': '#f97316',
+  'Backstage': '#64748b',
+  'Reception': '#14b8a6',
+  'Private Room': '#8b5cf6',
+  'Smoking Area': '#78716c',
+  'Dance Floor': '#6366f1',
+  'Custom': '#6b7280',
+};
+
 const FURNITURE_PRESETS: Record<FurnitureType, { width: number; height: number; color: string; label: string }> = {
   table: { width: 80, height: 80, color: '#6366f1', label: 'Table' },
   booth: { width: 120, height: 90, color: '#8b5cf6', label: 'Booth' },
   barstool: { width: 40, height: 40, color: '#f59e0b', label: 'Bar Stool' },
   partition: { width: 160, height: 12, color: '#64748b', label: 'Partition' },
+};
+
+const SECTION_MARKER_PRESETS: Record<string, { width: number; height: number; color: string; label: string }> = {
+  stage: { width: 200, height: 80, color: '#ef4444', label: 'Stage' },
+  bar: { width: 160, height: 50, color: '#f59e0b', label: 'Bar' },
+  entrance_marker: { width: 80, height: 40, color: '#10b981', label: 'Entrance Marker' },
+  vip_area: { width: 180, height: 100, color: '#a855f7', label: 'VIP Area' },
 };
 
 const MOCK_VERSIONS: VersionEntry[] = [
@@ -111,73 +187,646 @@ const MOCK_VERSIONS: VersionEntry[] = [
   { id: 'v3', label: 'Bar repositioned', timestamp: '2026-07-14T11:15:00Z', author: 'manager', published: true },
 ];
 
+const CANVAS_WIDTH = 800;
+const CANVAS_HEIGHT = 500;
+
+/* ──────── Helpers ──────── */
+
 function generateId(): string {
   return `el-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/* ──────── Zone Manager Sub-Panel ──────── */
-function ZoneManager({
-  zones,
-  activeZone,
-  onSelectZone,
-  onCreateZone,
-  onDeleteZone,
+function generateZoneId(): string {
+  return `zone-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/* ──────── Resize Handle Component ──────── */
+
+function ResizeHandle({
+  position,
+  onMouseDown,
 }: {
-  zones: Zone[];
-  activeZone: string | null;
-  onSelectZone: (id: string | null) => void;
-  onCreateZone: () => void;
-  onDeleteZone: (id: string) => void;
+  position: 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+  onMouseDown: (e: React.MouseEvent, position: string) => void;
+}) {
+  const posStyles: Record<string, React.CSSProperties> = {
+    nw: { top: -4, left: -4, cursor: 'nwse-resize' },
+    n: { top: -4, left: '50%', marginLeft: -4, cursor: 'ns-resize' },
+    ne: { top: -4, right: -4, cursor: 'nesw-resize' },
+    e: { top: '50%', right: -4, marginTop: -4, cursor: 'ew-resize' },
+    se: { bottom: -4, right: -4, cursor: 'nwse-resize' },
+    s: { bottom: -4, left: '50%', marginLeft: -4, cursor: 'ns-resize' },
+    sw: { bottom: -4, left: -4, cursor: 'nesw-resize' },
+    w: { top: '50%', left: -4, marginTop: -4, cursor: 'ew-resize' },
+  };
+
+  return (
+    <div
+      className="absolute w-2.5 h-2.5 bg-white border border-[#0a0a0f] rounded-sm z-30 hover:scale-125 transition-transform"
+      style={posStyles[position]}
+      onMouseDown={(e) => onMouseDown(e, position)}
+    />
+  );
+}
+
+/* ──────── Draggable Zone Component ──────── */
+
+function DraggableZone({
+  zone,
+  selected,
+  onSelect,
+  onMove,
+  onResize,
+  onRename,
+  canvasScale,
+}: {
+  zone: Zone;
+  selected: boolean;
+  onSelect: () => void;
+  onMove: (id: string, x: number, y: number) => void;
+  onResize: (id: string, x: number, y: number, width: number, height: number) => void;
+  onRename: (id: string, name: string) => void;
+  canvasScale: number;
+}) {
+  const [isDragging, setIsDragging] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const [editingLabel, setEditingLabel] = useState(false);
+  const [editValue, setEditValue] = useState(zone.name);
+  const dragStart = useRef({ x: 0, y: 0, zoneX: 0, zoneY: 0 });
+  const resizeStart = useRef({ x: 0, y: 0, zoneX: 0, zoneY: 0, zoneW: 0, zoneH: 0, position: '' });
+  const labelInputRef = useRef<HTMLInputElement>(null);
+
+  if (!zone.isVisible) return null;
+
+  /* ── Drag handlers ── */
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (zone.isLocked) return;
+    if ((e.target as HTMLElement).closest('[data-resize-handle]')) return;
+    if ((e.target as HTMLElement).closest('[data-zone-label]')) return;
+    e.stopPropagation();
+    onSelect();
+    setIsDragging(true);
+    dragStart.current = { x: e.clientX, y: e.clientY, zoneX: zone.x, zoneY: zone.y };
+  }, [zone.isLocked, zone.x, zone.y, onSelect]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+    const handleMove = (e: MouseEvent) => {
+      const dx = (e.clientX - dragStart.current.x) / canvasScale;
+      const dy = (e.clientY - dragStart.current.y) / canvasScale;
+      onMove(zone.id, clamp(dragStart.current.zoneX + dx, 0, 2000), clamp(dragStart.current.zoneY + dy, 0, 2000));
+    };
+    const handleUp = () => setIsDragging(false);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    return () => { window.removeEventListener('mousemove', handleMove); window.removeEventListener('mouseup', handleUp); };
+  }, [isDragging, zone.id, canvasScale, onMove]);
+
+  /* ── Resize handlers ── */
+  const handleResizeStart = useCallback((e: React.MouseEvent, position: string) => {
+    if (zone.isLocked) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setIsResizing(true);
+    resizeStart.current = {
+      x: e.clientX,
+      y: e.clientY,
+      zoneX: zone.x,
+      zoneY: zone.y,
+      zoneW: zone.width,
+      zoneH: zone.height,
+      position,
+    };
+  }, [zone.isLocked, zone.x, zone.y, zone.width, zone.height]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+    const handleMove = (e: MouseEvent) => {
+      const dx = (e.clientX - resizeStart.current.x) / canvasScale;
+      const dy = (e.clientY - resizeStart.current.y) / canvasScale;
+      const pos = resizeStart.current.position;
+      let newX = resizeStart.current.zoneX;
+      let newY = resizeStart.current.zoneY;
+      let newW = resizeStart.current.zoneW;
+      let newH = resizeStart.current.zoneH;
+
+      if (pos.includes('e')) newW = Math.max(40, resizeStart.current.zoneW + dx);
+      if (pos.includes('w')) { newW = Math.max(40, resizeStart.current.zoneW - dx); newX = resizeStart.current.zoneX + (resizeStart.current.zoneW - newW); }
+      if (pos.includes('s')) newH = Math.max(40, resizeStart.current.zoneH + dy);
+      if (pos.includes('n')) { newH = Math.max(40, resizeStart.current.zoneH - dy); newY = resizeStart.current.zoneY + (resizeStart.current.zoneH - newH); }
+
+      onResize(zone.id, newX, newY, newW, newH);
+    };
+    const handleUp = () => setIsResizing(false);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    return () => { window.removeEventListener('mousemove', handleMove); window.removeEventListener('mouseup', handleUp); };
+  }, [isResizing, zone.id, canvasScale, onResize]);
+
+  /* ── Double-click rename ── */
+  const handleDoubleClick = useCallback(() => {
+    if (zone.isLocked) return;
+    setEditValue(zone.name);
+    setEditingLabel(true);
+    setTimeout(() => labelInputRef.current?.select(), 50);
+  }, [zone.isLocked, zone.name]);
+
+  const handleRenameSubmit = useCallback(() => {
+    if (editValue.trim()) onRename(zone.id, editValue.trim());
+    setEditingLabel(false);
+  }, [editValue, zone.id, onRename]);
+
+  const bgColor = zone.backgroundColor || ZONE_TYPE_COLORS[zone.zoneType] || '#6b7280';
+  const borderColor = zone.borderColor || bgColor;
+
+  return (
+    <div
+      className={`absolute rounded-lg transition-shadow ${selected ? 'z-30' : 'z-[1]'}`}
+      style={{
+        left: zone.x,
+        top: zone.y,
+        width: zone.width,
+        height: zone.height,
+        rotate: `${zone.rotation}deg`,
+        borderWidth: 2,
+        borderStyle: zone.borderStyle,
+        borderColor: selected ? '#ffffff' : `${borderColor}80`,
+        backgroundColor: `${bgColor}${Math.round(zone.backgroundOpacity * 255).toString(16).padStart(2, '0')}`,
+        boxShadow: selected ? '0 0 0 2px rgba(255,255,255,0.3), 0 0 20px rgba(255,255,255,0.1)' : 'none',
+        cursor: zone.isLocked ? 'default' : (isDragging ? 'grabbing' : 'grab'),
+      }}
+      onMouseDown={handleMouseDown}
+      onDoubleClick={handleDoubleClick}
+      data-zone-id={zone.id}
+    >
+      {/* Zone label */}
+      {editingLabel ? (
+        <input
+          ref={labelInputRef}
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value.slice(0, 30))}
+          onBlur={handleRenameSubmit}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleRenameSubmit(); if (e.key === 'Escape') setEditingLabel(false); }}
+          className="absolute top-1 left-2 bg-[#0a0a0f]/90 text-[10px] font-medium text-white px-1 py-0.5 rounded border border-white/30 outline-none w-28 z-20"
+          data-zone-label
+          autoFocus
+          onClick={(e) => e.stopPropagation()}
+        />
+      ) : (
+        <span
+          className="absolute top-1 left-2 text-[10px] font-medium uppercase tracking-wider text-white/80 pointer-events-none select-none"
+          data-zone-label
+        >
+          {zone.name}
+        </span>
+      )}
+
+      {/* Capacity badge */}
+      {zone.capacity > 0 && (
+        <span className="absolute bottom-1 right-2 text-[9px] text-white/50 font-mono pointer-events-none select-none">
+          {zone.capacity}p
+        </span>
+      )}
+
+      {/* Resize handles (only when selected) */}
+      {selected && !zone.isLocked && (
+        <>
+          <div data-resize-handle><ResizeHandle position="nw" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="n" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="ne" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="e" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="se" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="s" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="sw" onMouseDown={handleResizeStart} /></div>
+          <div data-resize-handle><ResizeHandle position="w" onMouseDown={handleResizeStart} /></div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ──────── Zone Properties Panel ──────── */
+
+function ZonePropertiesPanel({
+  zone,
+  onUpdate,
+  onDuplicate,
+  onDelete,
+  onBringForward,
+  onSendBackward,
+}: {
+  zone: Zone;
+  onUpdate: (id: string, patch: Partial<Zone>) => void;
+  onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
+  onBringForward: (id: string) => void;
+  onSendBackward: (id: string) => void;
 }) {
   return (
-    <div className="mb-4">
-      <div className="flex items-center justify-between mb-2">
-        <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
-          <Layers size={13} />
-          Zones
-        </h4>
-        <button
-          onClick={onCreateZone}
-          className="p-1 rounded hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-          title="Create zone"
-        >
-          <Plus size={14} />
-        </button>
+    <div className="p-3 rounded-lg bg-white/5 space-y-3">
+      <h4 className="text-xs font-semibold text-white/70 flex items-center gap-1.5">
+        <Settings2 size={12} />
+        Zone Properties
+      </h4>
+
+      {/* Name */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Name</label>
+        <input
+          value={zone.name}
+          onChange={(e) => onUpdate(zone.id, { name: e.target.value.slice(0, 30) })}
+          className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+        />
       </div>
-      <div className="space-y-1 max-h-40 overflow-y-auto">
-        {zones.map((z) => (
+
+      {/* Zone Type */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Type</label>
+        <select
+          value={zone.zoneType}
+          onChange={(e) => onUpdate(zone.id, { zoneType: e.target.value as ZoneType })}
+          className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+        >
+          {ZONE_TYPES.map((zt) => (
+            <option key={zt} value={zt}>{zt}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Colors */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">Fill</label>
+          <input
+            type="color"
+            value={zone.backgroundColor || ZONE_TYPE_COLORS[zone.zoneType] || '#6b7280'}
+            onChange={(e) => onUpdate(zone.id, { backgroundColor: e.target.value })}
+            className="w-full mt-0.5 h-7 rounded cursor-pointer bg-transparent border-0"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">Border</label>
+          <input
+            type="color"
+            value={zone.borderColor || (zone.backgroundColor || ZONE_TYPE_COLORS[zone.zoneType] || '#6b7280')}
+            onChange={(e) => onUpdate(zone.id, { borderColor: e.target.value })}
+            className="w-full mt-0.5 h-7 rounded cursor-pointer bg-transparent border-0"
+          />
+        </div>
+      </div>
+
+      {/* Background Opacity */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Opacity: {Math.round(zone.backgroundOpacity * 100)}%</label>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={zone.backgroundOpacity}
+          onChange={(e) => onUpdate(zone.id, { backgroundOpacity: Number(e.target.value) })}
+          className="w-full mt-0.5 accent-indigo-500"
+        />
+      </div>
+
+      {/* Border Style */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Border Style</label>
+        <select
+          value={zone.borderStyle}
+          onChange={(e) => onUpdate(zone.id, { borderStyle: e.target.value as BorderStyle })}
+          className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+        >
+          <option value="solid">Solid</option>
+          <option value="dashed">Dashed</option>
+          <option value="dotted">Dotted</option>
+          <option value="double">Double</option>
+        </select>
+      </div>
+
+      {/* Position / Size */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">X</label>
+          <input
+            type="number"
+            min={0}
+            value={Math.round(zone.x)}
+            onChange={(e) => onUpdate(zone.id, { x: Math.max(0, parseInt(e.target.value) || 0) })}
+            className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">Y</label>
+          <input
+            type="number"
+            min={0}
+            value={Math.round(zone.y)}
+            onChange={(e) => onUpdate(zone.id, { y: Math.max(0, parseInt(e.target.value) || 0) })}
+            className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">Width</label>
+          <input
+            type="number"
+            min={40}
+            value={Math.round(zone.width)}
+            onChange={(e) => onUpdate(zone.id, { width: Math.max(40, parseInt(e.target.value) || 40) })}
+            className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] text-white/50 uppercase tracking-wider">Height</label>
+          <input
+            type="number"
+            min={40}
+            value={Math.round(zone.height)}
+            onChange={(e) => onUpdate(zone.id, { height: Math.max(40, parseInt(e.target.value) || 40) })}
+            className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+        </div>
+      </div>
+
+      {/* Capacity */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Capacity</label>
+        <input
+          type="number"
+          min={0}
+          max={9999}
+          value={zone.capacity}
+          onChange={(e) => onUpdate(zone.id, { capacity: Math.max(0, parseInt(e.target.value) || 0) })}
+          className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+        />
+      </div>
+
+      {/* Description */}
+      <div>
+        <label className="text-[10px] text-white/50 uppercase tracking-wider">Description</label>
+        <textarea
+          value={zone.description}
+          onChange={(e) => onUpdate(zone.id, { description: e.target.value.slice(0, 200) })}
+          rows={2}
+          className="w-full mt-0.5 bg-white/10 rounded px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400 resize-none"
+        />
+      </div>
+
+      {/* Toggles */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-white/50">Visible</span>
           <button
-            key={z.id}
-            onClick={() => onSelectZone(activeZone === z.id ? null : z.id)}
-            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-left transition-colors ${
-              activeZone === z.id ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/5'
-            }`}
+            onClick={() => onUpdate(zone.id, { isVisible: !zone.isVisible })}
+            className={`px-2 py-0.5 rounded text-[10px] font-medium ${zone.isVisible ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-white/40'}`}
           >
-            <span
-              className="w-2.5 h-2.5 rounded-sm shrink-0"
-              style={{ backgroundColor: z.color }}
-            />
-            <span className="truncate flex-1">{z.name}</span>
-            <span className="text-white/40">{z.elements.length}</span>
-            {activeZone === z.id && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onDeleteZone(z.id); }}
-                className="p-0.5 rounded hover:bg-white/10 text-white/40 hover:text-red-400"
-              >
-                <Trash2 size={10} />
-              </button>
-            )}
+            {zone.isVisible ? 'On' : 'Off'}
           </button>
-        ))}
-        {zones.length === 0 && (
-          <p className="text-[10px] text-white/30 italic px-2">No zones defined</p>
-        )}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-white/50">Locked</span>
+          <button
+            onClick={() => onUpdate(zone.id, { isLocked: !zone.isLocked })}
+            className={`px-2 py-0.5 rounded text-[10px] font-medium ${zone.isLocked ? 'bg-amber-500/20 text-amber-400' : 'bg-white/10 text-white/40'}`}
+          >
+            {zone.isLocked ? 'Yes' : 'No'}
+          </button>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-white/50">Move with contents</span>
+          <button
+            onClick={() => onUpdate(zone.id, { moveWithContents: !zone.moveWithContents })}
+            className={`px-2 py-0.5 rounded text-[10px] font-medium ${zone.moveWithContents ? 'bg-indigo-500/20 text-indigo-400' : 'bg-white/10 text-white/40'}`}
+          >
+            {zone.moveWithContents ? 'On' : 'Off'}
+          </button>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-white/50">Z-Index</span>
+          <span className="text-[11px] text-white/70 font-mono">{zone.zIndex}</span>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/10">
+        <button
+          onClick={() => onDuplicate(zone.id)}
+          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs"
+        >
+          <Copy size={11} /> Duplicate
+        </button>
+        <button
+          onClick={() => onDelete(zone.id)}
+          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs"
+        >
+          <Trash2 size={11} /> Delete
+        </button>
+        <button
+          onClick={() => onBringForward(zone.id)}
+          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs"
+        >
+          <ArrowUp size={11} /> Bring Fwd
+        </button>
+        <button
+          onClick={() => onSendBackward(zone.id)}
+          className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs"
+        >
+          <ArrowDown size={11} /> Send Bwd
+        </button>
       </div>
     </div>
   );
 }
 
+/* ──────── Create Zone Modal ──────── */
+
+function CreateZoneModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (zone: Zone) => void;
+}) {
+  const [name, setName] = useState('New Zone');
+  const [zoneType, setZoneType] = useState<ZoneType>('Custom');
+  const [section, setSection] = useState<VenueSection>('main');
+  const [capacity, setCapacity] = useState(50);
+  const [width, setWidth] = useState(180);
+  const [height, setHeight] = useState(120);
+
+  const handleCreate = useCallback(() => {
+    const color = ZONE_TYPE_COLORS[zoneType];
+    const newZone: Zone = {
+      id: generateZoneId(),
+      name: name.trim() || 'New Zone',
+      zoneType,
+      section,
+      x: 60 + Math.random() * 100,
+      y: 60 + Math.random() * 100,
+      width,
+      height,
+      rotation: 0,
+      zIndex: 1,
+      borderColor: color,
+      backgroundColor: color,
+      backgroundOpacity: 0.15,
+      borderStyle: 'dashed',
+      capacity,
+      description: '',
+      isVisible: true,
+      isLocked: false,
+      moveWithContents: false,
+      isNew: true,
+    };
+    onCreate(newZone);
+    onClose();
+  }, [name, zoneType, section, capacity, width, height, onCreate, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-[#15151f] border border-white/10 rounded-xl p-5 w-[340px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-semibold text-white">Create Zone</h3>
+          <button onClick={onClose} className="p-1 rounded hover:bg-white/10 text-white/50 hover:text-white"><X size={14} /></button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="text-[10px] text-white/50 uppercase tracking-wider">Name</label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 30))}
+              className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+              autoFocus
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-white/50 uppercase tracking-wider">Type</label>
+              <select
+                value={zoneType}
+                onChange={(e) => setZoneType(e.target.value as ZoneType)}
+                className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+              >
+                {ZONE_TYPES.map((zt) => (<option key={zt} value={zt}>{zt}</option>))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-white/50 uppercase tracking-wider">Section</label>
+              <select
+                value={section}
+                onChange={(e) => setSection(e.target.value as VenueSection)}
+                className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+              >
+                {(Object.entries(SECTION_LABELS) as [VenueSection, string][]).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="text-[10px] text-white/50 uppercase tracking-wider">Width</label>
+              <input type="number" min={40} value={width} onChange={(e) => setWidth(Math.max(40, parseInt(e.target.value) || 40))} className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400" />
+            </div>
+            <div>
+              <label className="text-[10px] text-white/50 uppercase tracking-wider">Height</label>
+              <input type="number" min={40} value={height} onChange={(e) => setHeight(Math.max(40, parseInt(e.target.value) || 40))} className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400" />
+            </div>
+            <div>
+              <label className="text-[10px] text-white/50 uppercase tracking-wider">Cap.</label>
+              <input type="number" min={0} value={capacity} onChange={(e) => setCapacity(Math.max(0, parseInt(e.target.value) || 0))} className="w-full mt-0.5 bg-white/10 rounded px-2 py-1.5 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400" />
+            </div>
+          </div>
+
+          {/* Type color preview */}
+          <div className="flex items-center gap-2 p-2 rounded bg-white/5">
+            <span className="w-4 h-4 rounded" style={{ backgroundColor: ZONE_TYPE_COLORS[zoneType] }} />
+            <span className="text-[11px] text-white/60">{zoneType}</span>
+          </div>
+        </div>
+
+        <div className="flex gap-2 mt-4">
+          <button onClick={onClose} className="flex-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs">Cancel</button>
+          <button onClick={handleCreate} className="flex-1 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Create Zone</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ──────── Layers Panel ──────── */
+
+function LayersPanel({
+  layers,
+  onToggleVisibility,
+  onToggleLock,
+  onRename,
+  onDelete,
+  onSelect,
+  selectedId,
+}: {
+  layers: LayerEntry[];
+  onToggleVisibility: (id: string) => void;
+  onToggleLock: (id: string) => void;
+  onRename: (id: string, label: string) => void;
+  onDelete: (id: string) => void;
+  onSelect: (id: string) => void;
+  selectedId: string | null;
+}) {
+  const sortedLayers = useMemo(() => [...layers].sort((a, b) => b.zIndex - a.zIndex), [layers]);
+
+  return (
+    <div className="space-y-0.5 max-h-[60vh] overflow-y-auto">
+      {sortedLayers.length === 0 && (
+        <p className="text-[10px] text-white/30 italic px-2 py-4 text-center">No layers</p>
+      )}
+      {sortedLayers.map((layer) => (
+        <div
+          key={layer.id}
+          className={`flex items-center gap-1.5 px-2 py-1.5 rounded cursor-pointer text-xs transition-colors ${
+            selectedId === layer.id ? 'bg-white/15 text-white' : 'text-white/60 hover:bg-white/5'
+          }`}
+          onClick={() => onSelect(layer.id)}
+        >
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleVisibility(layer.id); }}
+            className="p-0.5 rounded hover:bg-white/10 text-white/40 hover:text-white shrink-0"
+            title={layer.visible ? 'Hide' : 'Show'}
+          >
+            {layer.visible ? <Eye size={11} /> : <EyeOff size={11} className="text-white/20" />}
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleLock(layer.id); }}
+            className="p-0.5 rounded hover:bg-white/10 text-white/40 hover:text-white shrink-0"
+            title={layer.locked ? 'Unlock' : 'Lock'}
+          >
+            {layer.locked ? <Lock size={11} className="text-amber-400" /> : <Unlock size={11} />}
+          </button>
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${layer.type === 'zone' ? 'bg-indigo-400' : 'bg-emerald-400'}`} />
+          <span className="truncate flex-1">{layer.label}</span>
+          <span className="text-[9px] text-white/30 font-mono">z:{layer.zIndex}</span>
+          <button
+            onClick={(e) => { e.stopPropagation(); onDelete(layer.id); }}
+            className="p-0.5 rounded hover:bg-white/10 text-white/20 hover:text-red-400 shrink-0 opacity-0 group-hover:opacity-100"
+            title="Delete"
+          >
+            <Trash2 size={9} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ──────── Version History Panel ──────── */
+
 function VersionHistory({
   versions,
   onRestore,
@@ -244,7 +893,8 @@ function VersionHistory({
   );
 }
 
-/* ──────── Canvas Drag Handle ──────── */
+/* ──────── Canvas Drag Handle for Elements ──────── */
+
 function DraggableCanvasElement({
   element,
   selected,
@@ -269,12 +919,16 @@ function DraggableCanvasElement({
     }
   }, [element.type]);
 
+  if (element.hidden) return null;
+
   return (
     <motion.div
-      drag
+      drag={!element.locked}
       dragMomentum={false}
-      onDragEnd={(_, info) => onMove(element.x + info.offset.x, element.y + info.offset.y)}
-      onClick={onSelect}
+      onDragEnd={(_, info) => {
+        if (!element.locked) onMove(element.x + info.offset.x, element.y + info.offset.y);
+      }}
+      onClick={(e) => { e.stopPropagation(); onSelect(); }}
       initial={{ x: element.x, y: element.y }}
       animate={{ x: element.x, y: element.y }}
       style={{
@@ -283,6 +937,8 @@ function DraggableCanvasElement({
         rotate: element.rotation,
       }}
       className={`absolute flex flex-col items-center justify-center rounded-lg cursor-grab active:cursor-grabbing border-2 transition-shadow ${
+        element.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      } ${
         selected
           ? 'border-white shadow-[0_0_0_2px_rgba(255,255,255,0.3)] z-20'
           : 'border-transparent hover:border-white/30 z-10'
@@ -292,7 +948,7 @@ function DraggableCanvasElement({
         className="absolute inset-0 rounded-lg opacity-80"
         style={{ backgroundColor: element.color }}
       />
-      <div className="relative flex flex-col items-center gap-0.5 text-white">
+      <div className="relative flex flex-col items-center gap-0.5 text-white pointer-events-none">
         {typeIcon}
         <span className="text-[10px] font-medium leading-tight text-center px-1">
           {element.label}
@@ -307,9 +963,11 @@ function DraggableCanvasElement({
 }
 
 /* ──────── Main Editor Page ──────── */
+
 export default function FloorPlanEditorPage() {
   const params = useParams();
-  const venueSlug = (params?.venueSlug as string) || "ora";
+  const venueSlug = (params?.venueSlug as string) || 'ora';
+  const supabase = useSupabaseClient();
 
   /* ── State ── */
   const [elements, setElements] = useState<FloorElement[]>([
@@ -324,21 +982,94 @@ export default function FloorPlanEditorPage() {
     { id: generateId(), type: 'table', section: 'vip', label: 'VIP-01', x: 440, y: 160, width: 70, height: 70, rotation: 0, capacity: 4, color: SECTION_COLORS.vip, locked: false },
     { id: generateId(), type: 'table', section: 'vip', label: 'VIP-02', x: 530, y: 160, width: 70, height: 70, rotation: 0, capacity: 4, color: SECTION_COLORS.vip, locked: false },
   ]);
+
   const [zones, setZones] = useState<Zone[]>([
-    { id: 'zone-main', name: 'Main Dance Floor', section: 'main', color: SECTION_COLORS.main, capacity: 120, elements: [] },
-    { id: 'zone-vip', name: 'VIP Section', section: 'vip', color: SECTION_COLORS.vip, capacity: 40, elements: [] },
-    { id: 'zone-stage', name: 'Performance Area', section: 'stage', color: SECTION_COLORS.stage, capacity: 0, elements: [] },
+    {
+      id: 'zone-main', name: 'Main Dance Floor', zoneType: 'Dance Floor', section: 'main',
+      x: 100, y: 80, width: 200, height: 150, rotation: 0, zIndex: 1,
+      borderColor: SECTION_COLORS.main, backgroundColor: SECTION_COLORS.main, backgroundOpacity: 0.12,
+      borderStyle: 'dashed', capacity: 120, description: 'Main dance floor area',
+      isVisible: true, isLocked: false, moveWithContents: false, isNew: false,
+    },
+    {
+      id: 'zone-vip', name: 'VIP Section', zoneType: 'VIP Area', section: 'vip',
+      x: 400, y: 30, width: 220, height: 220, rotation: 0, zIndex: 1,
+      borderColor: SECTION_COLORS.vip, backgroundColor: SECTION_COLORS.vip, backgroundOpacity: 0.12,
+      borderStyle: 'dashed', capacity: 40, description: 'VIP lounge area',
+      isVisible: true, isLocked: false, moveWithContents: false, isNew: false,
+    },
+    {
+      id: 'zone-stage', name: 'Performance Area', zoneType: 'Stage', section: 'stage',
+      x: 200, y: 30, width: 300, height: 130, rotation: 0, zIndex: 1,
+      borderColor: SECTION_COLORS.stage, backgroundColor: SECTION_COLORS.stage, backgroundOpacity: 0.12,
+      borderStyle: 'dashed', capacity: 0, description: 'Stage and performance area',
+      isVisible: true, isLocked: false, moveWithContents: false, isNew: false,
+    },
+    {
+      id: 'zone-bar', name: 'Bar Area', zoneType: 'Bar', section: 'bar',
+      x: 30, y: 130, width: 200, height: 90, rotation: 0, zIndex: 1,
+      borderColor: SECTION_COLORS.bar, backgroundColor: SECTION_COLORS.bar, backgroundOpacity: 0.12,
+      borderStyle: 'dashed', capacity: 16, description: 'Main bar area',
+      isVisible: true, isLocked: false, moveWithContents: false, isNew: false,
+    },
+    {
+      id: 'zone-entrance', name: 'Entrance', zoneType: 'Entrance', section: 'entrance',
+      x: 10, y: 280, width: 110, height: 60, rotation: 0, zIndex: 1,
+      borderColor: SECTION_COLORS.entrance, backgroundColor: SECTION_COLORS.entrance, backgroundOpacity: 0.12,
+      borderStyle: 'dashed', capacity: 0, description: 'Main entrance area',
+      isVisible: true, isLocked: false, moveWithContents: false, isNew: false,
+    },
   ]);
+
   const [versions] = useState<VersionEntry[]>(MOCK_VERSIONS);
   const [activeZoneId, setActiveZoneId] = useState<string | null>(null);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<VenueSection | 'all'>('all');
-  const [sidebarTab, setSidebarTab] = useState<'elements' | 'zones' | 'settings' | 'history'>('elements');
+  const [sidebarTab, setSidebarTab] = useState<'elements' | 'zones' | 'layers' | 'settings' | 'history'>('elements');
   const [canvasScale, setCanvasScale] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
+    const [showCreateZone, setShowCreateZone] = useState(false);
+    const [addingZone, setAddingZone] = useState(false);
+    const canvasRef = useRef<HTMLDivElement>(null);
+
+  /* ── Undo/Redo ── */
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+
+  const pushHistory = useCallback((zones: Zone[], elements: FloorElement[], description: string) => {
+    setHistory((prev) => {
+      const trimmed = prev.slice(0, historyIndex + 1);
+      trimmed.push({ zones: JSON.parse(JSON.stringify(zones)), elements: JSON.parse(JSON.stringify(elements)), description });
+      if (trimmed.length > 50) trimmed.shift();
+      return trimmed;
+    });
+    setHistoryIndex((prev) => Math.min(prev + 1, 49));
+  }, [historyIndex]);
+
+  const undo = useCallback(() => {
+    if (historyIndex < 0) return;
+    const entry = history[historyIndex];
+    if (entry) {
+      setZones(JSON.parse(JSON.stringify(entry.zones)));
+      setElements(JSON.parse(JSON.stringify(entry.elements)));
+    }
+    setHistoryIndex((prev) => prev - 1);
+  }, [history, historyIndex]);
+
+  const redo = useCallback(() => {
+    if (historyIndex >= history.length - 1) return;
+    const entry = history[historyIndex + 1];
+    if (entry) {
+      setZones(JSON.parse(JSON.stringify(entry.zones)));
+      setElements(JSON.parse(JSON.stringify(entry.elements)));
+    }
+    setHistoryIndex((prev) => prev + 1);
+  }, [history, historyIndex]);
+
+  const canUndo = historyIndex >= 0;
+  const canRedo = historyIndex < history.length - 1;
 
   /* ── Computed ── */
   const visibleElements = useMemo(
@@ -349,6 +1080,11 @@ export default function FloorPlanEditorPage() {
   const selectedElement = useMemo(
     () => elements.find((e) => e.id === selectedElementId) ?? null,
     [elements, selectedElementId],
+  );
+
+  const selectedZone = useMemo(
+    () => zones.find((z) => z.id === activeZoneId) ?? null,
+    [zones, activeZoneId],
   );
 
   const totalCapacity = useMemo(
@@ -362,6 +1098,26 @@ export default function FloorPlanEditorPage() {
     return counts;
   }, [elements]);
 
+  const layers = useMemo((): LayerEntry[] => {
+    const zoneLayers: LayerEntry[] = zones.map((z) => ({
+      id: z.id,
+      type: 'zone' as const,
+      label: z.name,
+      visible: z.isVisible,
+      locked: z.isLocked,
+      zIndex: z.zIndex,
+    }));
+    const elementLayers: LayerEntry[] = elements.map((e) => ({
+      id: e.id,
+      type: 'element' as const,
+      label: e.label,
+      visible: !e.hidden,
+      locked: e.locked,
+      zIndex: 5,
+    }));
+    return [...zoneLayers, ...elementLayers];
+  }, [zones, elements]);
+
   /* ── Status bar helper ── */
   const showStatus = useCallback((msg: string) => {
     setStatusMessage(msg);
@@ -371,35 +1127,42 @@ export default function FloorPlanEditorPage() {
   /* ── Element CRUD ── */
   const addElement = useCallback(
     (type: FloorElementType, section: VenueSection) => {
-      const preset = FURNITURE_PRESETS[type as FurnitureType] ?? { width: 70, height: 70, color: SECTION_COLORS[section], label: type.replace(/_/g, ' ') };
+      const preset = SECTION_MARKER_PRESETS[type] ?? FURNITURE_PRESETS[type as FurnitureType] ?? { width: 70, height: 70, color: SECTION_COLORS[section], label: type.replace(/_/g, ' ') };
+      const isMarker = !!SECTION_MARKER_PRESETS[type];
       const newEl: FloorElement = {
         id: generateId(),
         type,
         section,
-        label: `${preset.label} ${elements.length + 1}`,
+        label: `${preset.label}${elements.length + 1}`,
         x: 60 + (elements.length % 6) * 90,
         y: 280 + Math.floor(elements.length / 6) * 90,
         width: preset.width,
         height: preset.height,
         rotation: 0,
-        capacity: 4,
+        capacity: isMarker ? 0 : 4,
         color: preset.color,
         locked: false,
       };
-      setElements((prev) => [...prev, newEl]);
+      setElements((prev) => {
+        pushHistory(zones, prev, `Added ${newEl.label}`);
+        return [...prev, newEl];
+      });
       setSelectedElementId(newEl.id);
       showStatus(`Added ${newEl.label}`);
     },
-    [elements, showStatus],
+    [elements, zones, showStatus, pushHistory],
   );
 
   const deleteElement = useCallback(
     (id: string) => {
-      setElements((prev) => prev.filter((e) => e.id !== id));
+      setElements((prev) => {
+        pushHistory(zones, prev, 'Deleted element');
+        return prev.filter((e) => e.id !== id);
+      });
       if (selectedElementId === id) setSelectedElementId(null);
       showStatus('Element removed');
     },
-    [selectedElementId, showStatus],
+    [selectedElementId, zones, showStatus, pushHistory],
   );
 
   const duplicateElement = useCallback(
@@ -407,11 +1170,14 @@ export default function FloorPlanEditorPage() {
       const src = elements.find((e) => e.id === id);
       if (!src) return;
       const clone: FloorElement = { ...src, id: generateId(), label: `${src.label} (copy)`, x: src.x + 20, y: src.y + 20, locked: false };
-      setElements((prev) => [...prev, clone]);
+      setElements((prev) => {
+        pushHistory(zones, prev, `Duplicated ${src.label}`);
+        return [...prev, clone];
+      });
       setSelectedElementId(clone.id);
       showStatus(`Duplicated ${src.label}`);
     },
-    [elements, showStatus],
+    [elements, zones, showStatus, pushHistory],
   );
 
   const updateElementPosition = useCallback((id: string, x: number, y: number) => {
@@ -425,54 +1191,316 @@ export default function FloorPlanEditorPage() {
     [],
   );
 
+  const rotateElement = useCallback((id: string, direction: 'left' | 'right') => {
+    setElements((prev) =>
+      prev.map((e) => {
+        if (e.id !== id) return e;
+        const delta = direction === 'left' ? -90 : 90;
+        return { ...e, rotation: ((e.rotation + delta) % 360 + 360) % 360 };
+      }),
+    );
+  }, []);
+
   /* ── Zone CRUD ── */
-  const createZone = useCallback(() => {
-    const newZone: Zone = {
-      id: `zone-${Date.now()}`,
-      name: `Zone ${zones.length + 1}`,
-      section: 'main',
-      color: '#6b7280',
-      capacity: 50,
-      elements: [],
-    };
-    setZones((prev) => [...prev, newZone]);
+  const createZone = useCallback((newZone: Zone) => {
+    setZones((prev) => {
+      pushHistory(prev, elements, `Created zone: ${newZone.name}`);
+      return [...prev, newZone];
+    });
     setActiveZoneId(newZone.id);
-    showStatus('Zone created');
-  }, [zones, showStatus]);
+    showStatus(`Zone "${newZone.name}" created`);
+  }, [elements, showStatus, pushHistory]);
 
   const deleteZone = useCallback(
     (id: string) => {
-      setZones((prev) => prev.filter((z) => z.id !== id));
+      const zone = zones.find((z) => z.id === id);
+      setZones((prev) => {
+        pushHistory(prev, elements, `Deleted zone: ${zone?.name || id}`);
+        return prev.filter((z) => z.id !== id);
+      });
       if (activeZoneId === id) setActiveZoneId(null);
       showStatus('Zone deleted');
     },
-    [activeZoneId, showStatus],
+    [activeZoneId, elements, showStatus, pushHistory],
   );
+
+  const duplicateZone = useCallback(
+    (id: string) => {
+      const src = zones.find((z) => z.id === id);
+      if (!src) return;
+      const clone: Zone = { ...src, id: generateZoneId(), name: `${src.name} (copy)`, x: src.x + 25, y: src.y + 25, isNew: false };
+      setZones((prev) => {
+        pushHistory(prev, elements, `Duplicated zone: ${src.name}`);
+        return [...prev, clone];
+      });
+      setActiveZoneId(clone.id);
+      showStatus(`Zone duplicated: ${clone.name}`);
+    },
+    [zones, elements, showStatus, pushHistory],
+  );
+
+  const updateZone = useCallback((id: string, patch: Partial<Zone>) => {
+    setZones((prev) => prev.map((z) => (z.id === id ? { ...z, ...patch } : z)));
+  }, []);
+
+  const moveZone = useCallback((id: string, x: number, y: number) => {
+    setZones((prev) => {
+      const zone = prev.find((z) => z.id === id);
+      if (!zone) return prev;
+      if (zone.moveWithContents) {
+        const dx = x - zone.x;
+        const dy = y - zone.y;
+        return prev.map((z) => {
+          if (z.id === id) return { ...z, x, y };
+          return z;
+        }).map((z) => {
+          // Also move elements inside this zone
+          return z;
+        });
+      }
+      return prev.map((z) => (z.id === id ? { ...z, x, y } : z));
+    });
+    // Also move elements inside the zone
+    const zone = zones.find((z) => z.id === id);
+    if (zone && zone.moveWithContents) {
+      const dx = x - zone.x;
+      const dy = y - zone.y;
+      setElements((prev) =>
+        prev.map((e) => {
+          // Check if element is inside this zone
+          const elCenterX = e.x + e.width / 2;
+          const elCenterY = e.y + e.height / 2;
+          if (
+            elCenterX >= zone.x && elCenterX <= zone.x + zone.width &&
+            elCenterY >= zone.y && elCenterY <= zone.y + zone.height
+          ) {
+            return { ...e, x: e.x + dx, y: e.y + dy };
+          }
+          return e;
+        }),
+      );
+    }
+  }, [zones]);
+
+  const resizeZone = useCallback((id: string, x: number, y: number, width: number, height: number) => {
+    setZones((prev) => prev.map((z) => (z.id === id ? { ...z, x, y, width, height } : z)));
+  }, []);
+
+  const renameZone = useCallback((id: string, name: string) => {
+    setZones((prev) => prev.map((z) => (z.id === id ? { ...z, name } : z)));
+  }, []);
+
+  const bringZoneForward = useCallback((id: string) => {
+    setZones((prev) => {
+      const maxZ = Math.max(...prev.map((z) => z.zIndex), 0);
+      return prev.map((z) => (z.id === id ? { ...z, zIndex: maxZ + 1 } : z));
+    });
+  }, []);
+
+  const sendZoneBackward = useCallback((id: string) => {
+    setZones((prev) => {
+      const minZ = Math.min(...prev.map((z) => z.zIndex), 1);
+      return prev.map((z) => (z.id === id ? { ...z, zIndex: Math.max(0, minZ - 1) } : z));
+    });
+  }, []);
+
+  /* ── Layer operations ── */
+  const toggleLayerVisibility = useCallback((id: string) => {
+    const zone = zones.find((z) => z.id === id);
+    if (zone) {
+      updateZone(id, { isVisible: !zone.isVisible });
+      return;
+    }
+    setElements((prev) => prev.map((e) => (e.id === id ? { ...e, hidden: !e.hidden } : e)));
+  }, [zones, updateZone]);
+
+  const toggleLayerLock = useCallback((id: string) => {
+    const zone = zones.find((z) => z.id === id);
+    if (zone) {
+      updateZone(id, { isLocked: !zone.isLocked });
+      return;
+    }
+    setElements((prev) => prev.map((e) => (e.id === id ? { ...e, locked: !e.locked } : e)));
+  }, [zones, updateZone]);
+
+  const renameLayer = useCallback((id: string, label: string) => {
+    const zone = zones.find((z) => z.id === id);
+    if (zone) {
+      renameZone(id, label);
+      return;
+    }
+    updateElementProp(id, { label });
+  }, [zones, renameZone, updateElementProp]);
+
+  const deleteLayer = useCallback((id: string) => {
+    const zone = zones.find((z) => z.id === id);
+    if (zone) {
+      deleteZone(id);
+      return;
+    }
+    deleteElement(id);
+  }, [zones, deleteZone, deleteElement]);
+
+  const selectLayer = useCallback((id: string) => {
+    const zone = zones.find((z) => z.id === id);
+    if (zone) {
+      setActiveZoneId(activeZoneId === id ? null : id);
+      setSelectedElementId(null);
+      return;
+    }
+    setSelectedElementId(selectedElementId === id ? null : id);
+    setActiveZoneId(null);
+  }, [zones, activeZoneId, selectedElementId]);
+
+  /* ── Keyboard shortcuts ── */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Delete' && selectedElementId) {
+        deleteElement(selectedElementId);
+      }
+      if (e.key === 'Delete' && activeZoneId && !selectedElementId) {
+        deleteZone(activeZoneId);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        redo();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        handleSave();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'd' && selectedElementId) {
+        e.preventDefault();
+        duplicateElement(selectedElementId);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [selectedElementId, activeZoneId, deleteElement, deleteZone, duplicateElement, undo, redo]);
+
+  /* ── Clickaway handler ── */
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('[data-element-id]') && !target.closest('[data-zone-id]')) {
+        setSelectedElementId(null);
+        setActiveZoneId(null);
+      }
+    };
+    window.addEventListener('click', handler);
+    return () => window.removeEventListener('click', handler);
+  }, []);
 
   /* ── Save / Load / Publish ── */
   const handleSave = useCallback(async () => {
     setIsSaving(true);
     setSaveMessage(null);
-    await new Promise((r) => setTimeout(r, 800));
+
     const snapshot = { elements, zones, savedAt: new Date().toISOString(), totalCapacity };
+
+    // Local save
     try {
       localStorage.setItem('floor-editor-latest', JSON.stringify(snapshot));
       setSaveMessage('Saved locally');
     } catch {
-      setSaveMessage('Save failed');
+      setSaveMessage('Local save failed');
     }
+
+    // Supabase persistence
+    try {
+      // Save zones to floor_plan_zones table
+      const zoneData = zones.map((z) => ({
+        venue_slug: venueSlug,
+        zone_id: z.id,
+        name: z.name,
+        zone_type: z.zoneType,
+        section: z.section,
+        position_x: z.x,
+        position_y: z.y,
+        width: z.width,
+        height: z.height,
+        rotation: z.rotation,
+        z_index: z.zIndex,
+        border_color: z.borderColor,
+        background_color: z.backgroundColor,
+        background_opacity: z.backgroundOpacity,
+        border_style: z.borderStyle,
+        capacity: z.capacity,
+        description: z.description,
+        is_visible: z.isVisible,
+        is_locked: z.isLocked,
+        move_with_contents: z.moveWithContents,
+        updated_at: new Date().toISOString(),
+      }));
+
+      // Upsert zones
+      if (zoneData.length > 0) {
+        await (supabase as any)
+          .from('floor_plan_zones')
+          .upsert(zoneData, { onConflict: 'zone_id' });
+      }
+
+      // Save elements as floor_plan_objects
+      const elementData = elements.map((e) => ({
+        venue_slug: venueSlug,
+        element_id: e.id,
+        type: e.type,
+        section: e.section,
+        label: e.label,
+        position_x: e.x,
+        position_y: e.y,
+        width: e.width,
+        height: e.height,
+        rotation: e.rotation,
+        capacity: e.capacity,
+        color: e.color,
+        locked: e.locked,
+        hidden: e.hidden || false,
+        updated_at: new Date().toISOString(),
+      }));
+
+      if (elementData.length > 0) {
+        await (supabase as any)
+          .from('floor_plan_objects')
+          .upsert(elementData, { onConflict: 'element_id' });
+      }
+
+      setSaveMessage('Saved to database');
+    } catch (err) {
+      console.error('Supabase save failed:', err);
+      setSaveMessage('Saved locally (DB unavailable)');
+    }
+
     setIsSaving(false);
     setTimeout(() => setSaveMessage(null), 2500);
     showStatus('Floor plan saved');
-  }, [elements, zones, totalCapacity, showStatus]);
+  }, [elements, zones, totalCapacity, venueSlug, supabase, showStatus]);
 
   const handleLoad = useCallback(() => {
     try {
       const raw = localStorage.getItem('floor-editor-latest');
       if (!raw) { showStatus('No saved layout found'); return; }
       const data = JSON.parse(raw);
+      if (data.zones) {
+              setZones(data.zones.map((z: any) => ({
+                ...z,
+                zoneType: z.zoneType || 'Custom',
+                borderColor: z.borderColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+                backgroundColor: z.backgroundColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+          backgroundOpacity: z.backgroundOpacity ?? 0.12,
+          borderStyle: z.borderStyle || 'dashed',
+          description: z.description || '',
+          isVisible: z.isVisible ?? true,
+          isLocked: z.isLocked ?? false,
+          moveWithContents: z.moveWithContents ?? false,
+          isNew: false,
+        })));
+      }
       if (data.elements) setElements(data.elements);
-      if (data.zones) setZones(data.zones);
       showStatus('Layout restored from local storage');
     } catch {
       showStatus('Failed to load saved layout');
@@ -506,35 +1534,6 @@ export default function FloorPlanEditorPage() {
     [versions, showStatus],
   );
 
-  /* ── Clickaway handler ── */
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('[data-element-id]')) setSelectedElementId(null);
-    };
-    window.addEventListener('click', handler);
-    return () => window.removeEventListener('click', handler);
-  }, []);
-
-  /* ── Keyboard shortcuts ── */
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Delete' && selectedElementId) {
-        deleteElement(selectedElementId);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        e.preventDefault();
-        handleSave();
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'd' && selectedElementId) {
-        e.preventDefault();
-        duplicateElement(selectedElementId);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [selectedElementId, deleteElement, duplicateElement, handleSave]);
-
   /* ──────── Render ──────── */
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#0a0a0f] text-white select-none">
@@ -551,6 +1550,7 @@ export default function FloorPlanEditorPage() {
           {[
             { key: 'elements', icon: Grid3X3, label: 'Elements' },
             { key: 'zones', icon: Layers, label: 'Zones' },
+            { key: 'layers', icon: List, label: 'Layers' },
             { key: 'settings', icon: Settings2, label: 'Settings' },
             { key: 'history', icon: History, label: 'History' },
           ].map((tab) => (
@@ -570,6 +1570,7 @@ export default function FloorPlanEditorPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+          {/* ── Elements Tab ── */}
           {sidebarTab === 'elements' && (
             <>
               <div>
@@ -620,13 +1621,85 @@ export default function FloorPlanEditorPage() {
                 <div className="p-3 rounded-lg bg-white/5">
                   <h4 className="text-xs font-semibold text-white/70 mb-2 flex items-center gap-1.5">
                     <Settings2 size={12} />
-                    {selectedElement.label}
+                    <input
+                      value={selectedElement.label}
+                      onChange={(e) => updateElementProp(selectedElement.id, { label: e.target.value.slice(0, 20) })}
+                      className="flex-1 bg-transparent border-b border-white/20 focus:border-indigo-400 outline-none text-xs text-white px-0.5 py-0.5"
+                    />
                   </h4>
                   <div className="space-y-1.5 text-[11px]">
                     <div className="flex justify-between"><span className="text-white/50">Type</span><span className="capitalize">{selectedElement.type.replace(/_/g, ' ')}</span></div>
                     <div className="flex justify-between"><span className="text-white/50">Section</span><span>{SECTION_LABELS[selectedElement.section]}</span></div>
-                    <div className="flex justify-between"><span className="text-white/50">Capacity</span><span>{selectedElement.capacity} pax</span></div>
-                    <div className="flex justify-between"><span className="text-white/50">Position</span><span>({Math.round(selectedElement.x)}, {Math.round(selectedElement.y)})</span></div>
+
+                    <div className="border-t border-white/10 pt-1.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-white/50 text-[10px] uppercase tracking-wider">Rotation</span>
+                        <span className="text-white/70 text-[10px] font-mono">{selectedElement.rotation}°</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => rotateElement(selectedElement.id, 'left')}
+                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs transition-colors"
+                        >
+                          <RotateCcw size={11} /> -90°
+                        </button>
+                        <button
+                          onClick={() => rotateElement(selectedElement.id, 'right')}
+                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs transition-colors"
+                        >
+                          +90° <RotateCcw size={11} className="scale-x-[-1]" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-white/50">Capacity</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={999}
+                        value={selectedElement.capacity}
+                        onChange={(e) => updateElementProp(selectedElement.id, { capacity: Math.max(0, parseInt(e.target.value) || 0) })}
+                        className="w-16 text-right bg-white/10 rounded px-1.5 py-0.5 text-white text-[11px] outline-none focus:ring-1 focus:ring-indigo-400"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-white/50">Size</span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={20}
+                          max={600}
+                          value={selectedElement.width}
+                          onChange={(e) => updateElementProp(selectedElement.id, { width: Math.max(20, parseInt(e.target.value) || 20) })}
+                          className="w-14 text-right bg-white/10 rounded px-1.5 py-0.5 text-white text-[10px] outline-none focus:ring-1 focus:ring-indigo-400"
+                          title="Width"
+                        />
+                        <span className="text-white/30">×</span>
+                        <input
+                          type="number"
+                          min={12}
+                          max={600}
+                          value={selectedElement.height}
+                          onChange={(e) => updateElementProp(selectedElement.id, { height: Math.max(12, parseInt(e.target.value) || 12) })}
+                          className="w-14 text-right bg-white/10 rounded px-1.5 py-0.5 text-white text-[10px] outline-none focus:ring-1 focus:ring-indigo-400"
+                          title="Height"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-white/50">Color</span>
+                      <input
+                        type="color"
+                        value={selectedElement.color}
+                        onChange={(e) => updateElementProp(selectedElement.id, { color: e.target.value })}
+                        className="w-8 h-6 rounded cursor-pointer bg-transparent border-0"
+                      />
+                    </div>
+
+                    <div className="flex justify-between"><span className="text-white/50">Position</span><span className="font-mono text-[10px]">({Math.round(selectedElement.x)}, {Math.round(selectedElement.y)})</span></div>
                     <div className="flex justify-between items-center">
                       <span className="text-white/50">Locked</span>
                       <button
@@ -638,7 +1711,7 @@ export default function FloorPlanEditorPage() {
                         {selectedElement.locked ? 'Yes' : 'No'}
                       </button>
                     </div>
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex gap-2 pt-2 border-t border-white/10">
                       <button onClick={() => duplicateElement(selectedElement.id)} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-xs"><Copy size={11} /> Copy</button>
                       <button onClick={() => deleteElement(selectedElement.id)} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs"><Trash2 size={11} /> Delete</button>
                     </div>
@@ -648,12 +1721,110 @@ export default function FloorPlanEditorPage() {
             </>
           )}
 
+          {/* ── Zones Tab ── */}
           {sidebarTab === 'zones' && (
-            <ZoneManager zones={zones} activeZone={activeZoneId} onSelectZone={setActiveZoneId} onCreateZone={createZone} onDeleteZone={deleteZone} />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
+                  <Layers size={13} />
+                  Zones
+                </h4>
+                <button
+                  onClick={() => setShowCreateZone(true)}
+                  className="flex items-center gap-1 px-2 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 text-[10px] font-medium transition-colors"
+                >
+                  <Plus size={12} /> Add Zone
+                </button>
+              </div>
+
+              <div className="space-y-1 max-h-[35vh] overflow-y-auto">
+                {zones.map((z) => (
+                  <button
+                    key={z.id}
+                    onClick={() => setActiveZoneId(activeZoneId === z.id ? null : z.id)}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-left transition-colors ${
+                      activeZoneId === z.id ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: z.backgroundColor || ZONE_TYPE_COLORS[z.zoneType] }} />
+                    <span className="truncate flex-1">{z.name}</span>
+                    <span className="text-[9px] text-white/30">{z.zoneType}</span>
+                    <span className="text-white/40">{z.capacity > 0 ? `${z.capacity}p` : ''}</span>
+                    {activeZoneId === z.id && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); deleteZone(z.id); }}
+                        className="p-0.5 rounded hover:bg-white/10 text-white/40 hover:text-red-400"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    )}
+                  </button>
+                ))}
+                {zones.length === 0 && (
+                  <p className="text-[10px] text-white/30 italic px-2">No zones defined</p>
+                )}
+              </div>
+
+              {selectedZone && (
+                <ZonePropertiesPanel
+                  zone={selectedZone}
+                  onUpdate={updateZone}
+                  onDuplicate={duplicateZone}
+                  onDelete={deleteZone}
+                  onBringForward={bringZoneForward}
+                  onSendBackward={sendZoneBackward}
+                />
+              )}
+            </div>
           )}
 
+          {/* ── Layers Tab ── */}
+          {sidebarTab === 'layers' && (
+            <div>
+              <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <List size={13} />
+                Layers
+              </h4>
+              <LayersPanel
+                layers={layers}
+                onToggleVisibility={toggleLayerVisibility}
+                onToggleLock={toggleLayerLock}
+                onRename={renameLayer}
+                onDelete={deleteLayer}
+                onSelect={selectLayer}
+                selectedId={activeZoneId || selectedElementId}
+              />
+            </div>
+          )}
+
+          {/* ── Settings Tab ── */}
           {sidebarTab === 'settings' && (
             <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
+                  <Undo2 size={12} />
+                  Undo / Redo
+                </h4>
+                <div className="flex gap-1">
+                  <button
+                    onClick={undo}
+                    disabled={!canUndo}
+                    className={`p-1.5 rounded text-xs ${canUndo ? 'bg-white/10 hover:bg-white/15 text-white' : 'bg-white/5 text-white/20 cursor-not-allowed'}`}
+                    title="Undo (Ctrl+Z)"
+                  >
+                    <Undo2 size={12} />
+                  </button>
+                  <button
+                    onClick={redo}
+                    disabled={!canRedo}
+                    className={`p-1.5 rounded text-xs ${canRedo ? 'bg-white/10 hover:bg-white/15 text-white' : 'bg-white/5 text-white/20 cursor-not-allowed'}`}
+                    title="Redo (Ctrl+Y)"
+                  >
+                    <Redo2 size={12} />
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Ruler size={13} />
@@ -680,6 +1851,7 @@ export default function FloorPlanEditorPage() {
                 </h4>
                 <div className="space-y-1 text-[11px]">
                   <div className="flex justify-between"><span className="text-white/50">Total Elements</span><span>{elements.length}</span></div>
+                  <div className="flex justify-between"><span className="text-white/50">Total Zones</span><span>{zones.length}</span></div>
                   <div className="flex justify-between"><span className="text-white/50">Total Capacity</span><span>{totalCapacity} pax</span></div>
                   {Object.entries(sectionCounts).map(([sec, cnt]) => (
                     <div key={sec} className="flex justify-between">
@@ -692,6 +1864,7 @@ export default function FloorPlanEditorPage() {
             </div>
           )}
 
+          {/* ── History Tab ── */}
           {sidebarTab === 'history' && (
             <VersionHistory versions={versions} onRestore={handleRestoreVersion} onPublish={handlePublish} />
           )}
@@ -731,6 +1904,16 @@ export default function FloorPlanEditorPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Undo/Redo */}
+            <button onClick={undo} disabled={!canUndo} className={`p-1.5 rounded text-xs ${canUndo ? 'hover:bg-white/10 text-white/60' : 'text-white/20 cursor-not-allowed'}`} title="Undo (Ctrl+Z)">
+              <Undo2 size={14} />
+            </button>
+            <button onClick={redo} disabled={!canRedo} className={`p-1.5 rounded text-xs ${canRedo ? 'hover:bg-white/10 text-white/60' : 'text-white/20 cursor-not-allowed'}`} title="Redo (Ctrl+Y)">
+              <Redo2 size={14} />
+            </button>
+
+            <div className="w-px h-5 bg-white/10" />
+
             {/* Section filter chips */}
             <div className="flex items-center gap-1 bg-white/5 rounded-lg p-0.5">
               {(['all', 'main', 'vip', 'stage', 'bar', 'entrance', 'outdoor'] as const).map((s) => (
@@ -747,6 +1930,8 @@ export default function FloorPlanEditorPage() {
                 </button>
               ))}
             </div>
+
+            <div className="w-px h-5 bg-white/10" />
 
             <button
               onClick={handleSave}
@@ -767,6 +1952,7 @@ export default function FloorPlanEditorPage() {
 
         {/* Canvas Area */}
         <div className="flex-1 relative overflow-hidden bg-[#0a0a0f]">
+          {/* Grid background */}
           <div
             className="absolute inset-0 opacity-[0.03]"
             style={{
@@ -776,55 +1962,46 @@ export default function FloorPlanEditorPage() {
           />
 
           <div
-            ref={canvasRef}
-            className="absolute inset-0 overflow-auto"
+                      ref={canvasRef}
+                      className="absolute inset-0 overflow-auto"
             style={{ transform: `scale(${canvasScale})`, transformOrigin: 'top left' }}
           >
             <div
               className="relative"
-              style={{ width: 800, height: 500, minWidth: '100%', minHeight: '100%' }}
+              style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, minWidth: '100%', minHeight: '100%' }}
             >
-              {/* Section overlays */}
-              {(['stage', 'vip', 'bar', 'entrance'] as VenueSection[]).map((sec) => (
-                <div
-                  key={sec}
-                  className="absolute rounded-lg border border-dashed pointer-events-none"
-                  style={{
-                    borderColor: `${SECTION_COLORS[sec]}40`,
-                    backgroundColor: `${SECTION_COLORS[sec]}08`,
-                    ...(sec === 'stage' ? { top: 30, left: 200, width: 300, height: 130 } : {}),
-                    ...(sec === 'vip' ? { top: 30, left: 400, width: 220, height: 220 } : {}),
-                    ...(sec === 'bar' ? { top: 130, left: 30, width: 200, height: 90 } : {}),
-                    ...(sec === 'entrance' ? { top: 280, left: 10, width: 110, height: 60 } : {}),
-                  }}
-                >
-                  <span
-                    className="absolute top-1 left-2 text-[9px] font-medium uppercase tracking-wider"
-                    style={{ color: `${SECTION_COLORS[sec]}80` }}
-                  >
-                    {SECTION_LABELS[sec]}
-                  </span>
-                </div>
+              {/* ZONES — rendered behind walls & furniture */}
+              {zones.filter((z) => z.isVisible).map((zone) => (
+                <DraggableZone
+                  key={zone.id}
+                  zone={zone}
+                  selected={activeZoneId === zone.id}
+                  onSelect={() => { setActiveZoneId(zone.id); setSelectedElementId(null); }}
+                  onMove={moveZone}
+                  onResize={resizeZone}
+                  onRename={renameZone}
+                  canvasScale={canvasScale}
+                />
               ))}
 
-              {/* Draggable elements */}
-              {visibleElements.map((el) => (
+              {/* Draggable elements (furniture, markers) */}
+              {visibleElements.filter((e) => !e.hidden).map((el) => (
                 <div key={el.id} data-element-id={el.id}>
                   <DraggableCanvasElement
                     element={el}
                     selected={selectedElementId === el.id}
-                    onSelect={() => setSelectedElementId(el.id)}
+                    onSelect={() => { setSelectedElementId(el.id); setActiveZoneId(null); }}
                     onMove={(x, y) => updateElementPosition(el.id, x, y)}
                   />
                 </div>
               ))}
 
-              {visibleElements.length === 0 && (
+              {visibleElements.length === 0 && zones.filter((z) => z.isVisible).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="text-center text-white/20">
                     <Map size={40} className="mx-auto mb-2 opacity-40" />
-                    <p className="text-sm">No elements in this section</p>
-                    <p className="text-xs mt-1">Add elements from the sidebar</p>
+                    <p className="text-sm">No elements or zones</p>
+                    <p className="text-xs mt-1">Add elements or zones from the sidebar</p>
                   </div>
                 </div>
               )}
@@ -856,13 +2033,21 @@ export default function FloorPlanEditorPage() {
                 </span>
                 <span className="flex-1" />
                 <span>
-                  Ctrl+S Save &middot; Ctrl+D Duplicate &middot; Del Remove
+                  Ctrl+Z Undo &middot; Ctrl+Y Redo &middot; Ctrl+S Save &middot; Del Remove
                 </span>
               </>
             )}
           </div>
         </div>
       </div>
+
+      {/* Create Zone Modal */}
+      {showCreateZone && (
+        <CreateZoneModal
+          onClose={() => setShowCreateZone(false)}
+          onCreate={createZone}
+        />
+      )}
     </div>
   );
 }
