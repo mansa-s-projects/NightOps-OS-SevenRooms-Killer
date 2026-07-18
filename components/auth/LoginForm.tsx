@@ -63,7 +63,9 @@ export function LoginForm() {
         // Full navigation after auth avoids a race between client router
         // refreshes and Supabase's newly-written session cookies.
         setTransitioning(true);
-        window.location.assign(result.destination);
+                // Brief delay so React renders the loading overlay before navigation
+                await new Promise(r => setTimeout(r, 100));
+                window.location.assign(result.destination);
       };
 
       await Promise.race([loginPromise(), timeoutPromise]);
