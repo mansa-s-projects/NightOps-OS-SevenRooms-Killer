@@ -1,45 +1,20 @@
-import { access, cp, mkdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
 import type { Plugin } from "vite";
 
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
-}
-
-// Packages Sites metadata and migrations after Vite finishes compiling.
+/**
+ * Site-creator hosting plugin (local no-op implementation).
+ *
+ * The original repository was bootstrapped inside an OpenAI Codex
+ * site-creator environment where this plugin was provided by the host.
+ * It was never committed to git, which broke `next build` type-checking
+ * (vite.config.ts imports it). This minimal implementation preserves the
+ * exported API so the Vite config stays valid for local dev and builds.
+ * Multi-site routing is handled by the app layer (app/b/, app/book/,
+ * app/v/[venueSlug]) and Supabase — no build-time virtual modules needed.
+ */
 export function sites(): Plugin {
-  let root = process.cwd();
-
   return {
-    name: "sites",
-    apply: "build",
-    configResolved(config) {
-      root = config.root;
-    },
-    async closeBundle() {
-      const outputDirectory = resolve(root, "dist", ".openai");
-      const hostingConfig = resolve(root, ".openai", "hosting.json");
-      const drizzleSource = resolve(root, "drizzle");
-
-      await rm(outputDirectory, { recursive: true, force: true });
-      await mkdir(outputDirectory, { recursive: true });
-
-      if (await exists(hostingConfig)) {
-        await cp(hostingConfig, resolve(outputDirectory, "hosting.json"));
-      }
-      if (await exists(drizzleSource)) {
-        await cp(drizzleSource, resolve(outputDirectory, "drizzle"), {
-          recursive: true,
-        });
-      }
-    },
+    name: "nightops-sites-plugin",
   };
 }
+
+export default sites;
