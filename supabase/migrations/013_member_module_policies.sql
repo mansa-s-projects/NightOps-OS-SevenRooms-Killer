@@ -95,10 +95,16 @@ create policy "nightops_members_all" on public.social_campaigns for all to authe
   using (public.is_organization_member(organization_id) or (venue_id is not null and public.is_venue_member(venue_id)))
   with check (public.is_organization_member(organization_id) or (venue_id is not null and public.is_venue_member(venue_id)));
 
--- calendar_connections: personal sync connections; owner sees all, org/venue managers too
-create policy "nightops_members_all" on public.calendar_connections for all to authenticated
-  using (public.is_platform_owner() or user_id = auth.uid() or public.is_organization_member(organization_id) or (venue_id is not null and public.is_venue_member(venue_id)))
-  with check (public.is_platform_owner() or user_id = auth.uid() or public.is_organization_member(organization_id) or (venue_id is not null and public.is_venue_member(venue_id)));
+-- calendar_connections: members may read tenant connections; only the connection
+-- owner or a platform owner may create, update, or delete credentials.
+create policy "nightops_members_select" on public.calendar_connections for select to authenticated
+  using (public.is_platform_owner() or user_id = auth.uid()
+    or public.is_organization_member(organization_id)
+    or (venue_id is not null and public.is_venue_member(venue_id)));
+
+create policy "nightops_owner_or_user_write" on public.calendar_connections for all to authenticated
+  using (public.is_platform_owner() or user_id = auth.uid())
+  with check (public.is_platform_owner() or user_id = auth.uid());
 
 -- ============================================================
 -- GROUP B: venue_id only (3)
@@ -155,10 +161,16 @@ create policy "nightops_members_all" on public.booking_notifications for all to 
     and (public.is_organization_member(b.organization_id) or (b.venue_id is not null and public.is_venue_member(b.venue_id)))));
 
 create policy "nightops_members_all" on public.calendar_schedule_assignments for all to authenticated
-  using (staff_user_id = auth.uid() or exists (select 1 from public.booking_calendars c where c.id = calendar_schedule_assignments.calendar_id
-    and (public.is_organization_member(c.organization_id) or (c.venue_id is not null and public.is_venue_member(c.venue_id)))))
-  with check (staff_user_id = auth.uid() or exists (select 1 from public.booking_calendars c where c.id = calendar_schedule_assignments.calendar_id
-    and (public.is_organization_member(c.organization_id) or (c.venue_id is not null and public.is_venue_member(c.venue_id)))));
+  using (
+    exists (select 1 from public.booking_calendars c where c.id = calendar_schedule_assignments.calendar_id
+      and (public.is_organization_member(c.organization_id) or (c.venue_id is not null and public.is_venue_member(c.venue_id))))
+    and (staff_user_id = auth.uid() or public.is_platform_owner())
+  )
+  with check (
+    exists (select 1 from public.booking_calendars c where c.id = calendar_schedule_assignments.calendar_id
+      and (public.is_organization_member(c.organization_id) or (c.venue_id is not null and public.is_venue_member(c.venue_id))))
+    and (staff_user_id = auth.uid() or public.is_platform_owner())
+  );
 
 create policy "nightops_members_all" on public.show_request_tracks for all to authenticated
   using (exists (select 1 from public.show_requests r where r.id = show_request_tracks.show_request_id
@@ -173,32 +185,73 @@ create policy "nightops_members_all" on public.show_status_events for all to aut
     and (public.is_organization_member(r.organization_id) or (r.venue_id is not null and public.is_venue_member(r.venue_id)))));
 
 create policy "nightops_members_all" on public.show_team_assignments for all to authenticated
-  using (staff_user_id = auth.uid() or exists (select 1 from public.show_requests r where r.id = show_team_assignments.show_request_id
-    and (public.is_organization_member(r.organization_id) or (r.venue_id is not null and public.is_venue_member(r.venue_id)))))
-  with check (staff_user_id = auth.uid() or exists (select 1 from public.show_requests r where r.id = show_team_assignments.show_request_id
-    and (public.is_organization_member(r.organization_id) or (r.venue_id is not null and public.is_venue_member(r.venue_id)))));
+  using (
+    exists (select 1 from public.show_requests r where r.id = show_team_assignments.show_request_id
+      and (public.is_organization_member(r.organization_id) or (r.venue_id is not null and public.is_venue_member(r.venue_id))))
+    and (staff_user_id = auth.uid() or public.is_platform_owner())
+  )
+  with check (
+    exists (select 1 from public.show_requests r where r.id = show_team_assignments.show_request_id
+      and (public.is_organization_member(r.organization_id) or (r.venue_id is not null and public.is_venue_member(r.venue_id))))
+    and (staff_user_id = auth.uid() or public.is_platform_owner())
+  );
 
 -- ============================================================
--- GROUP D: global guest-domain tables (5) — shared CRM across venues
+-- GROUP D: guest-domain tables — fail-closed row tenant scope
 -- ============================================================
-create policy "nightops_members_all" on public.guests for all to authenticated
-  using (public.has_active_org_membership()) with check (public.has_active_org_membership());
+-- These legacy tables do not all share the same tenant-key shape. Build each
+-- policy from columns that actually exist: organization_id first, then the
+-- parent guest's organization, then venue_id. If no tenant key exists, only
+-- platform owners receive access.
+do $$
+declare
+  table_name text;
+  predicate text;
+begin
+  foreach table_name in array array[
+    'guests',
+    'guestlist',
+    'hosts',
+    'guest_communication_preferences',
+    'entry_logs'
+  ]
+  loop
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = table_name
+        and column_name = 'organization_id'
+    ) then
+      predicate := 'public.is_organization_member(organization_id)';
+    elsif exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = table_name
+        and column_name = 'guest_id'
+    ) then
+      predicate := format(
+        'exists (select 1 from public.guests g where g.id = %I.guest_id and public.is_organization_member(g.organization_id))',
+        table_name
+      );
+    elsif exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = table_name
+        and column_name = 'venue_id'
+    ) then
+      predicate := 'venue_id is not null and public.is_venue_member(venue_id)';
+    else
+      predicate := 'public.is_platform_owner()';
+    end if;
 
-create policy "nightops_members_all" on public.guestlist for all to authenticated
-  using (public.has_active_org_membership()) with check (public.has_active_org_membership());
-
-create policy "nightops_members_all" on public.hosts for all to authenticated
-  using (public.has_active_org_membership()) with check (public.has_active_org_membership());
-
-create policy "nightops_members_all" on public.guest_communication_preferences for all to authenticated
-  using (public.has_active_org_membership()) with check (public.has_active_org_membership());
-
-create policy "nightops_members_all" on public.entry_logs for all to authenticated
-  using (public.has_active_org_membership()) with check (public.has_active_org_membership());
+    execute format(
+      'create policy "nightops_members_all" on public.%I for all to authenticated using ((%s) or public.is_platform_owner()) with check ((%s) or public.is_platform_owner())',
+      table_name, predicate, predicate
+    );
+  end loop;
+end
+$$;
 
 -- ============================================================
 -- GROUP E: flyers (1) — readable by all staff, writable by platform owner
 -- ============================================================
-create policy "nightops_members_read" on public.flyers for select to authenticated using (true);
+create policy "nightops_members_read" on public.flyers for select to authenticated using (public.has_active_org_membership());
 create policy "nightops_owner_all" on public.flyers for all to authenticated
   using (public.is_platform_owner()) with check (public.is_platform_owner());
