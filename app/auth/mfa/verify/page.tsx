@@ -42,11 +42,11 @@ export default function MFAVerifyPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0a0a0a] text-white">
-      <div className="w-full max-w-md p-8 space-y-6 bg-[#1a1a1a] rounded-lg shadow-xl border border-[#333]">
+    <div className="flex min-h-screen items-center justify-center bg-[#070808] text-white">
+      <div className="w-full max-w-md space-y-6 rounded-[4px] border border-[#202424] bg-[#0d0f0f] p-8 shadow-xl">
         <div className="text-center">
-          <h1 className="text-3xl font-bold" style={{ color: "#d8aa55" }}>Two-Factor Auth</h1>
-          <p className="mt-2 text-gray-400">Enter the code from your authenticator app</p>
+          <h1 className="font-display text-3xl font-medium" style={{ color: "#d8aa55" }}>Two-Factor Auth</h1>
+          <p className="mt-2 text-[#788080]">Enter the code from your authenticator app</p>
         </div>
         
         <form onSubmit={handleVerify} className="space-y-4">
@@ -64,12 +64,12 @@ export default function MFAVerifyPage() {
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full px-4 py-2 bg-[#222] border border-[#444] rounded focus:outline-none focus:border-[#d8aa55] text-white tracking-widest text-center text-lg font-mono"
+              className="min-h-[44px] w-full rounded-[4px] border border-[#202424] bg-[#0a0c0c] px-4 py-2 text-center font-mono text-lg tracking-widest text-white focus:border-[#d8aa55] focus:outline-none focus:ring-2 focus:ring-[#d8aa55]/25"
             />
           </div>
           <button 
             type="submit" 
-            className="w-full py-2 px-4 rounded font-medium transition-colors"
+            className="min-h-[44px] w-full rounded-[4px] px-4 py-2 text-sm font-semibold uppercase tracking-[0.14em] transition-colors"
             style={{ backgroundColor: "#d8aa55", color: "#000" }}
           >
             Verify

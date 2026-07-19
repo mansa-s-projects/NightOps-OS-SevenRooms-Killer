@@ -82,26 +82,20 @@ export function LoginForm() {
 
   return (
     <>
-      <div
-        className="login-card"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 18% 4%, rgba(218,174,93,.07), transparent 32%), linear-gradient(145deg, rgba(4,27,36,.98), rgba(1,12,17,.99))",
-          fontFamily: "Georgia, 'Times New Roman', serif",
-        }}
-      >
+      <div className="login-card auth-luxe-card">
         <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-[#e0b45e]/5 blur-3xl" />
         <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#f1ca83]/60 to-transparent" />
 
         <div className="relative">
           {/* Header */}
           <div className="mb-6 text-center sm:mb-8">
-            <div className="mx-auto mb-4 h-px w-12 bg-gradient-to-r from-transparent via-[#d9ad61] to-transparent" />
-            <h1 className="text-2xl font-normal tracking-[0.16em] text-[#fff8eb] drop-shadow-[0_2px_12px_rgba(216,170,85,0.18)] sm:text-[32px]">
-              SIGN IN
-            </h1>
-            <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[0.025em] text-[#9eb0b5] sm:text-[14px]">
-              Access your authorized operations workspace.
+            <div className="mx-auto mb-5 h-px w-12 bg-gradient-to-r from-transparent via-[#d9ad61] to-transparent" />
+            <p className="eyebrow-luxe">Authorized Access</p>
+            <h2 className="font-display mt-3 text-[26px] font-normal leading-tight tracking-[-0.01em] text-[#f2f2ed] sm:text-[30px]">
+              Sign in to your workspace
+            </h2>
+            <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[0.025em] text-[#788080] sm:text-[14px]">
+              Venues, teams and guest operations — one command surface.
             </p>
           </div>
 
@@ -110,7 +104,7 @@ export function LoginForm() {
             <div
               role="alert"
               aria-live="polite"
-              className="mb-6 rounded-lg border border-red-900/50 bg-red-950/30 p-4 text-sm text-red-200"
+              className="mb-6 rounded-[4px] border border-[#eb5b5b]/40 bg-[#eb5b5b]/10 p-4 font-sans text-sm text-[#f0a8a8]"
             >
               {error}
             </div>
@@ -122,13 +116,13 @@ export function LoginForm() {
             <div className="space-y-2">
               <label
                 htmlFor="email"
-                className="block text-[11px] font-normal tracking-[0.16em] text-[#e3bd70]"
+                className="block text-[11px] font-semibold uppercase tracking-[0.24em] text-[#d8aa55]"
               >
                 EMAIL ADDRESS
               </label>
               <div className="group relative">
                 <svg
-                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8fa1a8] transition-colors group-focus-within:text-[#c99a4b]"
+                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#788080] transition-colors group-focus-within:text-[#d8aa55]"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -148,7 +142,7 @@ export function LoginForm() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
-                  className="h-[52px] w-full rounded-xl border border-[#8ea5aa]/20 bg-black/25 pl-12 pr-4 font-sans text-[#f7f0e5] shadow-[inset_0_1px_12px_rgba(0,0,0,0.22)] placeholder-[#82959a]/65 transition-all duration-300 focus:border-[#d8ad60]/70 focus:bg-[#061b22]/80 focus:outline-none focus:ring-1 focus:ring-[#d8ad60]/35"
+                  className="h-[52px] w-full rounded-[4px] border border-[#d8aa55]/15 bg-[#0a0c0c]/70 pl-12 pr-4 font-sans text-base text-[#f2f2ed] shadow-[inset_0_1px_10px_rgba(0,0,0,0.35)] placeholder-[#788080]/60 transition-colors duration-300 focus:border-[#d8aa55]/60 focus:bg-[#0d0f0f]/90 focus:outline-none focus:ring-2 focus:ring-[#d8aa55]/25"
                   placeholder="you@example.com"
                 />
               </div>
@@ -158,13 +152,13 @@ export function LoginForm() {
             <div className="space-y-2">
               <label
                 htmlFor="password"
-                className="block text-[11px] font-normal tracking-[0.16em] text-[#e3bd70]"
+                className="block text-[11px] font-semibold uppercase tracking-[0.24em] text-[#d8aa55]"
               >
                 PASSWORD
               </label>
               <div className="group relative">
                 <svg
-                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8fa1a8] transition-colors group-focus-within:text-[#c99a4b]"
+                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#788080] transition-colors group-focus-within:text-[#d8aa55]"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -184,14 +178,14 @@ export function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={loading}
-                  className="h-[52px] w-full rounded-xl border border-[#8ea5aa]/20 bg-black/25 pl-12 pr-12 font-sans text-[#f7f0e5] shadow-[inset_0_1px_12px_rgba(0,0,0,0.22)] placeholder-[#82959a]/65 transition-all duration-300 focus:border-[#d8ad60]/70 focus:bg-[#061b22]/80 focus:outline-none focus:ring-1 focus:ring-[#d8ad60]/35"
+                  className="h-[52px] w-full rounded-[4px] border border-[#d8aa55]/15 bg-[#0a0c0c]/70 pl-12 pr-12 font-sans text-base text-[#f2f2ed] shadow-[inset_0_1px_10px_rgba(0,0,0,0.35)] placeholder-[#788080]/60 transition-colors duration-300 focus:border-[#d8aa55]/60 focus:bg-[#0d0f0f]/90 focus:outline-none focus:ring-2 focus:ring-[#d8aa55]/25"
                   placeholder="Enter your password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={loading}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#8fa1a8] transition-colors hover:text-[#c99a4b] disabled:opacity-50"
+                  className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#788080] transition-colors hover:text-[#d8aa55] disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -235,7 +229,7 @@ export function LoginForm() {
 
             {/* Remember & Forgot */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-sans">
-              <label className="group flex cursor-pointer items-center gap-3 text-xs text-[#9aabb0] transition-colors hover:text-[#f4eee6]">
+              <label className="group flex min-h-[44px] cursor-pointer items-center gap-3 text-xs text-[#788080] transition-colors hover:text-[#f2f2ed]">
                 <div className="relative flex items-center justify-center">
                   <input
                     type="checkbox"
@@ -244,9 +238,9 @@ export function LoginForm() {
                     disabled={loading}
                     className="peer sr-only"
                   />
-                  <div className="h-4 w-4 rounded-[4px] border border-[#8fa1a8]/40 bg-[#061820] transition-colors peer-checked:border-[#c99a4b] peer-checked:bg-[#c99a4b] peer-focus-visible:ring-2 peer-focus-visible:ring-[#c99a4b] peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-[#061820]" />
+                  <div className="h-4 w-4 rounded-[2px] border border-[#788080]/40 bg-[#0a0c0c] transition-colors peer-checked:border-[#d8aa55] peer-checked:bg-[#d8aa55] peer-focus-visible:ring-2 peer-focus-visible:ring-[#d8aa55] peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-[#050707]" />
                   <svg
-                    className="pointer-events-none absolute h-3 w-3 text-[#061820] opacity-0 transition-opacity peer-checked:opacity-100"
+                    className="pointer-events-none absolute h-3 w-3 text-[#050707] opacity-0 transition-opacity peer-checked:opacity-100"
                     viewBox="0 0 14 14"
                     fill="none"
                   >
@@ -263,7 +257,7 @@ export function LoginForm() {
               </label>
               <a
                 href="/auth/reset-password"
-                className="text-xs text-[#c99a4b] transition-colors hover:text-[#e4be7a]"
+                className="inline-flex min-h-[44px] items-center text-xs text-[#d8aa55] transition-colors hover:text-[#e4be7a]"
               >
                 Forgot password?
               </a>
@@ -273,7 +267,7 @@ export function LoginForm() {
             <button
               type="submit"
               disabled={loading || !email || !password}
-              className="mt-6 flex h-[52px] w-full items-center justify-center rounded-xl border border-[#f1d294]/35 bg-[linear-gradient(105deg,#9a6b27_0%,#e0b866_48%,#a8782f_100%)] font-normal tracking-[0.18em] text-[#06151a] shadow-[0_12px_34px_rgba(201,154,75,0.26),inset_0_1px_0_rgba(255,247,220,0.48)] transition hover:-translate-y-px hover:brightness-110 hover:shadow-[0_16px_42px_rgba(201,154,75,0.36)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
+              className="auth-luxe-btn mt-6 flex h-[52px] w-full items-center justify-center rounded-[4px] border border-[#f1d294]/35 bg-[linear-gradient(105deg,#9a6b27_0%,#e0b866_48%,#a8782f_100%)] text-[13px] font-semibold uppercase tracking-[0.22em] text-[#06151a] shadow-[0_12px_34px_rgba(201,154,75,0.26),inset_0_1px_0_rgba(255,247,220,0.48)] transition hover:-translate-y-px hover:brightness-110 hover:shadow-[0_16px_42px_rgba(201,154,75,0.36)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? (
                 <div className="flex items-center gap-3">
@@ -288,9 +282,9 @@ export function LoginForm() {
 
           {/* Security Message */}
           <div className="mt-6 flex flex-col items-center justify-center text-center sm:mt-8">
-            <div className="flex items-center justify-center gap-2 font-sans text-xs text-[#8fa1a8]">
+            <div className="flex items-center justify-center gap-2 font-sans text-xs text-[#788080]">
               <svg
-                className="h-4 w-4 text-[#c99a4b]"
+                className="h-4 w-4 text-[#d8aa55]"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
