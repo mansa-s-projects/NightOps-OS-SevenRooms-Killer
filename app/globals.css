@@ -1482,3 +1482,296 @@
       /* Touch-friendly: prevent zoom on focus */
       input, select, textarea { font-size: 16px !important; }
     }
+
+
+/* === NIGHTOPS PREMIUM LAYER === */
+/* Obsidian Gold foundation — APPEND-ONLY craft layer. Nothing above this  */
+/* line is modified. Musepool-derived decisions: sharp architectural       */
+/* corners over blob radii, hairline gold separators over heavy borders,   */
+/* uppercase micro-labels, a single luxe easing curve, and receding dark   */
+/* chrome so the brand imagery carries the warmth.                         */
+
+:root {
+  /* Type stacks — next/font sets the raw families on <body>; these :root
+     values are the layered fallbacks (Georgia/Arial retained in-stack). */
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", Arial, Helvetica, sans-serif;
+
+  /* Gold craft tokens */
+  --gold-sheen: linear-gradient(105deg, #9a6b27 0%, #e0b866 40%, #f4dfae 50%, #e0b866 60%, #a8782f 100%);
+  --ease-luxe: cubic-bezier(0.33, 0, 0, 1);
+
+  /* Radii ladder (namespaced so Tailwind's --radius-* theme vars are untouched) */
+  --radius-luxe-xs: 2px;
+  --radius-luxe-sm: 4px;
+  --radius-luxe-md: 10px;
+  --radius-luxe-lg: 16px;
+  --radius-luxe-xl: 24px;
+}
+
+/* Single intended global override: UI sans stack (was Arial, Helvetica). */
+body {
+  font-family: var(--font-sans);
+}
+
+/* --- Craft utilities --- */
+
+/* Editorial display serif with automatic optical sizing */
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+}
+
+/* Champagne-gold gradient text */
+.gold-text {
+  background-image: var(--gold-sheen);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 1px gold-tinted separator */
+.hairline {
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* Quiet dark glass surface — chrome recedes, content leads */
+.glass-panel {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: blur(18px) saturate(1.08);
+}
+
+/* Letterspaced uppercase micro-label */
+.eyebrow-luxe {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Film grain — SVG feTurbulence at ~4% opacity */
+.noise-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+  background-repeat: repeat;
+}
+
+/* Selection — gold on obsidian */
+::selection {
+  background: var(--accent);
+  color: #070808;
+  text-shadow: none;
+}
+
+/* Slim styled scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent) 28%, #202424) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 28%, #202424);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 46%, #202424);
+}
+
+/* Gold focus rings */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
+  outline-offset: 2px;
+}
+
+/* --- Motion language: transform/opacity only, slow and physical --- */
+@keyframes sheen-sweep {
+  0% { transform: translate3d(-150%, 0, 0) skewX(-14deg); opacity: 0; }
+  25% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate3d(280%, 0, 0) skewX(-14deg); opacity: 0; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.4); }
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+/* --- Auth namespace: cinematic login composition (.auth-luxe) ---
+   Used only by app/auth/login/page.tsx + components/auth/*. Existing
+   .login-* and .brand-* rules above stay intact; these later, scoped rules
+   layer the premium treatment on top. */
+
+/* Visual field — full-bleed brand imagery between the marble base and the
+   light wash; masked at the edges so it melts into obsidian. */
+.auth-luxe-visual {
+  position: absolute;
+  inset: -3%;
+  z-index: -3;
+  pointer-events: none;
+  background-image: url("/W_W/ww-login-background-clean.png");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* heavy blur dissolves the legacy copy baked into the source artwork so it
+     reads as pure marble/gold atmosphere behind the new brand panel */
+  filter: blur(18px) brightness(0.9);
+  opacity: 0.5;
+  transform: translate3d(0, 0, 0) scale(1.06);
+  will-change: transform;
+  -webkit-mask-image: radial-gradient(120% 120% at 50% 42%, #000 52%, transparent 100%);
+  mask-image: radial-gradient(120% 120% at 50% 42%, #000 52%, transparent 100%);
+  /* Lagged response → the imagery trails the pointer like a physical plate */
+  transition: transform 0.7s var(--ease-luxe);
+}
+
+/* Brand-side editorial headline (display serif, tight tracking, clamp scale) */
+.auth-luxe .brand-copy h1.auth-luxe-headline {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 400;
+  font-size: clamp(30px, 3.6vw, 54px);
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.auth-luxe .brand-copy h1.auth-luxe-headline em {
+  font-style: italic;
+  font-weight: 340;
+}
+
+/* Eyebrow micro-label — outranks the legacy .brand-copy p shorthand */
+.auth-luxe .brand-copy p.eyebrow-luxe {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  color: var(--accent);
+}
+
+/* Supporting line — quiet sans, muted */
+.auth-luxe .brand-copy p.auth-luxe-sub {
+  margin: 18px 0 0;
+  max-width: 46ch;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+/* Venue strip — live dots + hairline-divided wordmarks */
+.auth-luxe-venues {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: clamp(14px, 2vw, 26px);
+}
+
+.auth-luxe-venues span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 52%, transparent);
+}
+
+.auth-luxe-venues span + span {
+  border-left: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  padding-left: clamp(14px, 2vw, 26px);
+}
+
+.auth-luxe-venues i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--green) 70%, transparent);
+}
+
+/* Auth card — architectural corners, hairline gold edge, obsidian glass */
+.auth-luxe-card {
+  border-radius: var(--radius-luxe-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background:
+    radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, transparent), #050707);
+  box-shadow:
+    0 40px 120px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 240, 205, 0.1);
+  padding: clamp(1.75rem, 3vw, 2.75rem);
+}
+
+/* 16px inputs everywhere (iOS zoom guard) — also overrides the legacy
+   480px 14px rule via later-cascade !important below. */
+.auth-luxe-card input {
+  font-size: 16px;
+}
+
+@media (max-width: 480px) {
+  .auth-luxe-card input {
+    font-size: 16px !important;
+  }
+}
+
+/* Premium submit — slow gold sheen sweeps across on hover/focus */
+.auth-luxe-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.auth-luxe-btn::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 246, 220, 0.5) 50%, transparent 100%);
+  transform: translate3d(-150%, 0, 0) skewX(-14deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-luxe-btn:hover::after,
+  .auth-luxe-btn:focus-visible::after {
+    animation: sheen-sweep 1.15s var(--ease-luxe);
+  }
+
+  .auth-luxe-venues i {
+    animation: pulse-glow 3.2s var(--ease-luxe) infinite;
+  }
+
+  .auth-luxe .brand-logo {
+    animation: float-soft 10s ease-in-out infinite;
+  }
+}

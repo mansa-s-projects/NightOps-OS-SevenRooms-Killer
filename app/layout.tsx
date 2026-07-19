@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Fraunces, Inter } from "next/font/google";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import "./globals.css";
 
@@ -10,6 +10,20 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+// Obsidian Gold type system — variable fonts exposed as CSS vars consumed
+// by the premium layer in globals.css (Georgia/Arial remain as fallbacks).
+const displaySerif = Fraunces({
+  variable: "--font-display",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
+});
+
+const uiSans = Inter({
+  variable: "--font-sans",
   subsets: ["latin"],
 });
 
@@ -33,7 +47,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${displaySerif.variable} ${uiSans.variable} antialiased`}
       >
         <CommandPalette />
         {children}
