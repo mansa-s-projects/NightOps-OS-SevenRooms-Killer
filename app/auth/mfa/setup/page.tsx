@@ -122,7 +122,7 @@ export default function MFASetupPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0a0a0a] text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#070808] text-white">
         <div className="animate-pulse text-[#d8aa55]">
           Loading secure setup...
         </div>
@@ -131,14 +131,14 @@ export default function MFASetupPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0a0a0a] px-4 text-white">
-      <div className="w-full max-w-md space-y-6 rounded-lg border border-[#333] bg-[#1a1a1a] p-8 shadow-xl">
+    <div className="flex min-h-screen items-center justify-center bg-[#070808] px-4 text-white">
+      <div className="w-full max-w-md space-y-6 rounded-[4px] border border-[#202424] bg-[#0d0f0f] p-8 shadow-xl">
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-[#d8aa55]">
+          <h1 className="font-display text-3xl font-medium text-[#d8aa55]">
             Setup Two-Factor Auth
           </h1>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-[#788080]">
             Your organization role requires 2FA. Scan this QR code with an
             authenticator app such as Google Authenticator or Authy.
           </p>
@@ -184,7 +184,7 @@ export default function MFASetupPage() {
               onChange={(event) =>
                 setCode(event.target.value.replace(/\D/g, ""))
               }
-              className="w-full rounded border border-[#444] bg-[#222] px-4 py-2 text-center font-mono text-lg tracking-widest text-white focus:border-[#d8aa55] focus:outline-none"
+              className="min-h-[44px] w-full rounded-[4px] border border-[#202424] bg-[#0a0c0c] px-4 py-2 text-center font-mono text-lg tracking-widest text-white focus:border-[#d8aa55] focus:outline-none focus:ring-2 focus:ring-[#d8aa55]/25"
               placeholder="000000"
             />
           </div>
@@ -192,7 +192,7 @@ export default function MFASetupPage() {
           <button
             type="submit"
             disabled={!factorId || code.length !== 6}
-            className="w-full rounded bg-[#d8aa55] px-4 py-2 font-medium text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-[4px] bg-[#d8aa55] px-4 py-2 text-sm font-semibold uppercase tracking-[0.14em] text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
             Verify & Complete Setup
           </button>

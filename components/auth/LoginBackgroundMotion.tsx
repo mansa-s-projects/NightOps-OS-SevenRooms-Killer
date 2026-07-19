@@ -15,6 +15,13 @@ export function LoginBackgroundMotion() {
 
     if (reduceMotion) return;
 
+    // Second parallax plane — the brand imagery layer drifts further than
+    // the marble base (and trails it via its CSS transition) for depth.
+    const visual =
+      background.parentElement?.querySelector<HTMLElement>(
+        ".auth-luxe-visual"
+      ) ?? null;
+
     let frame = 0;
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -28,11 +35,21 @@ export function LoginBackgroundMotion() {
           translate3d(${x * -10}px, ${y * -8}px, 0)
           scale(1.04)
         `;
+
+        if (visual) {
+          visual.style.transform = `
+            translate3d(${x * -22}px, ${y * -15}px, 0)
+            scale(1.06)
+          `;
+        }
       });
     };
 
     const reset = () => {
       background.style.transform = "translate3d(0, 0, 0) scale(1.04)";
+      if (visual) {
+        visual.style.transform = "translate3d(0, 0, 0) scale(1.06)";
+      }
     };
 
     window.addEventListener("pointermove", handlePointerMove);

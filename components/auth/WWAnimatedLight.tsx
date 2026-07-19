@@ -25,11 +25,11 @@ export function WWAnimatedLight() {
           strokeWidth="3"
           strokeLinecap="round"
           pathLength={1}
-          strokeDasharray="0.10 0.90"
+          strokeDasharray="0.12 0.88"
           initial={{ strokeDashoffset: 1 }}
           animate={reduceMotion ? {} : { strokeDashoffset: 0 }}
           transition={{
-            duration: 5.5,
+            duration: 8,
             repeat: Infinity,
             ease: "linear",
           }}
@@ -46,15 +46,25 @@ export function WWAnimatedLight() {
           strokeWidth="10"
           strokeLinecap="round"
           pathLength={1}
-          strokeDasharray="0.16 0.84"
-          initial={{ strokeDashoffset: 1 }}
-          animate={reduceMotion ? {} : { strokeDashoffset: 0 }}
+          strokeDasharray="0.18 0.82"
+          initial={{ strokeDashoffset: 1, opacity: 0.28 }}
+          animate={
+            reduceMotion
+              ? {}
+              : { strokeDashoffset: 0, opacity: [0.28, 0.45, 0.28] }
+          }
           transition={{
-            duration: 5.5,
-            repeat: Infinity,
-            ease: "linear",
+            strokeDashoffset: {
+              duration: 8,
+              repeat: Infinity,
+              ease: "linear",
+            },
+            opacity: {
+              duration: 4,
+              repeat: Infinity,
+              ease: "easeInOut",
+            },
           }}
-          opacity="0.35"
           style={{
             filter: "blur(7px)",
           }}
@@ -63,7 +73,7 @@ export function WWAnimatedLight() {
         {!reduceMotion && (
           <circle r="3" fill="#ffffff" filter="drop-shadow(0 0 4px #ffffff)">
             <animateMotion
-              dur="5.5s"
+              dur="8s"
               repeatCount="indefinite"
               path={ARC_PATH}
             />

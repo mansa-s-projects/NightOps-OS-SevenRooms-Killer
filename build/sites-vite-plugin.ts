@@ -1,45 +1,33 @@
-import { access, cp, mkdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { copyFile, mkdir } from "node:fs/promises";
+import path from "node:path";
 import type { Plugin } from "vite";
 
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
-}
-
-// Packages Sites metadata and migrations after Vite finishes compiling.
+/**
+ * Preserve the Site Creator plugin API and package the hosting manifest expected
+ * by scripts/validate-artifact.sh. Application routing remains handled by the
+ * app layer and Supabase; this plugin only owns the build artifact contract.
+ */
 export function sites(): Plugin {
-  let root = process.cwd();
+  let projectRoot = process.cwd();
+  let outDir = "dist";
 
   return {
-    name: "sites",
-    apply: "build",
+    name: "nightops-sites-plugin",
+
     configResolved(config) {
-      root = config.root;
+      projectRoot = config.root;
+      outDir = config.build.outDir;
     },
+
     async closeBundle() {
-      const outputDirectory = resolve(root, "dist", ".openai");
-      const hostingConfig = resolve(root, ".openai", "hosting.json");
-      const drizzleSource = resolve(root, "drizzle");
+      const source = path.resolve(projectRoot, ".openai/hosting.json");
+      const destinationDirectory = path.resolve(projectRoot, outDir, ".openai");
+      const destination = path.join(destinationDirectory, "hosting.json");
 
-      await rm(outputDirectory, { recursive: true, force: true });
-      await mkdir(outputDirectory, { recursive: true });
-
-      if (await exists(hostingConfig)) {
-        await cp(hostingConfig, resolve(outputDirectory, "hosting.json"));
-      }
-      if (await exists(drizzleSource)) {
-        await cp(drizzleSource, resolve(outputDirectory, "drizzle"), {
-          recursive: true,
-        });
-      }
+      await mkdir(destinationDirectory, { recursive: true });
+      await copyFile(source, destination);
     },
   };
 }
+
+export default sites;
