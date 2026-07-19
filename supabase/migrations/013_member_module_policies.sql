@@ -205,10 +205,10 @@ create policy "nightops_members_all" on public.show_team_assignments for all to 
 -- platform owners receive access.
 do $$
 declare
-  table_name text;
+  target_table text;
   predicate text;
 begin
-  foreach table_name in array array[
+  foreach target_table in array array[
     'guests',
     'guestlist',
     'hosts',
@@ -217,23 +217,23 @@ begin
   ]
   loop
     if exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = table_name
+      select 1 from information_schema.columns c
+      where table_schema = 'public' and c.table_name = target_table
         and column_name = 'organization_id'
     ) then
       predicate := 'public.is_organization_member(organization_id)';
     elsif exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = table_name
+      select 1 from information_schema.columns c
+      where table_schema = 'public' and c.table_name = target_table
         and column_name = 'guest_id'
     ) then
       predicate := format(
         'exists (select 1 from public.guests g where g.id = %I.guest_id and public.is_organization_member(g.organization_id))',
-        table_name
+        target_table
       );
     elsif exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = table_name
+      select 1 from information_schema.columns c
+      where table_schema = 'public' and c.table_name = target_table
         and column_name = 'venue_id'
     ) then
       predicate := 'venue_id is not null and public.is_venue_member(venue_id)';
@@ -243,7 +243,7 @@ begin
 
     execute format(
       'create policy "nightops_members_all" on public.%I for all to authenticated using ((%s) or public.is_platform_owner()) with check ((%s) or public.is_platform_owner())',
-      table_name, predicate, predicate
+      target_table, predicate, predicate
     );
   end loop;
 end
