@@ -1,0 +1,322 @@
+/* ---------------------------------------------------------------------------
+ * NightOps OS — Landing ("Obsidian Gold")
+ * Plain CSS for keyframes, glow, noise and reveal primitives.
+ * Layout utilities come from Tailwind v4; every class here is `nl-` prefixed
+ * to avoid collisions with the app-shell classes in app/globals.css.
+ * ------------------------------------------------------------------------- */
+
+.nl-root {
+  --nl-bg: #070808;
+  --nl-panel: #0d0f0f;
+  --nl-panel-2: #111414;
+  --nl-line: #202424;
+  --nl-bone: #f2f2ed;
+  --nl-muted: #788080;
+  --nl-gold: #d8aa55;
+  --nl-green: #57c98a;
+  background: var(--nl-bg);
+  scrollbar-width: thin;
+  scrollbar-color: #242929 transparent;
+}
+
+.nl-root ::selection {
+  background: rgba(216, 170, 85, 0.28);
+  color: #f2f2ed;
+}
+
+.nl-root a:focus-visible,
+.nl-root button:focus-visible {
+  outline: 1px solid var(--nl-gold);
+  outline-offset: 4px;
+}
+
+/* Typography ------------------------------------------------------------- */
+
+.nl-serif {
+  font-family: "Fraunces", "Cormorant Garamond", Georgia, "Times New Roman",
+    serif;
+  font-optical-sizing: auto;
+}
+
+.nl-sans {
+  font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+
+.nl-eyebrow {
+  font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--nl-muted);
+}
+
+/* Motion: slow float for the 3D mark -------------------------------------- */
+
+@keyframes nl-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -16px, 0);
+  }
+}
+
+.nl-float {
+  animation: nl-float 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Motion: ambient halo behind the mark ------------------------------------ */
+
+@keyframes nl-halo {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.07);
+  }
+}
+
+.nl-halo {
+  background: radial-gradient(
+    closest-side,
+    rgba(216, 170, 85, 0.22),
+    rgba(216, 170, 85, 0.07) 55%,
+    transparent 78%
+  );
+  animation: nl-halo 8s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Motion: gold sheen sweep across accent words ----------------------------- */
+
+@keyframes nl-sheen {
+  0% {
+    background-position: 125% 0;
+  }
+  42% {
+    background-position: -60% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.nl-sheen {
+  background-image: linear-gradient(
+    102deg,
+    #d8aa55 0%,
+    #d8aa55 32%,
+    #f6e7bd 46%,
+    #ffeec9 50%,
+    #f6e7bd 54%,
+    #d8aa55 68%,
+    #d8aa55 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: nl-sheen 7.5s ease-in-out infinite;
+}
+
+/* Motion: live status dot -------------------------------------------------- */
+
+@keyframes nl-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(87, 201, 138, 0.45);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 10px 2px rgba(87, 201, 138, 0.25);
+  }
+}
+
+.nl-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--nl-green);
+  animation: nl-pulse 3s ease-in-out infinite;
+}
+
+/* Pointer-follow radial glow (driven by PointerGlow island) ---------------- */
+
+.nl-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    560px circle at var(--nl-gx, 72vw) var(--nl-gy, 30vh),
+    rgba(216, 170, 85, 0.11),
+    rgba(216, 170, 85, 0.045) 36%,
+    transparent 64%
+  );
+}
+
+/* Film-grain noise ---------------------------------------------------------- */
+
+.nl-noise {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/></svg>");
+  background-size: 160px 160px;
+}
+
+/* Scroll reveals (driven by the Reveal island) ------------------------------
+ * The hidden state is only applied from JS via .nl-reveal-armed, so the
+ * server-rendered page is fully visible before hydration / without JS. */
+
+.nl-reveal-armed {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 780ms cubic-bezier(0.22, 0.61, 0.21, 1),
+    transform 780ms cubic-bezier(0.22, 0.61, 0.21, 1);
+  will-change: opacity, transform;
+}
+
+.nl-reveal-armed.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Skip link (visually hidden until keyboard focus) ---------------------------- */
+
+.nl-skip {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 60;
+  transform: translate3d(0, -220%, 0);
+  transition: transform 0.35s cubic-bezier(0.22, 0.61, 0.21, 1);
+  background: #070808;
+  color: var(--nl-gold);
+  border: 1px solid rgba(216, 170, 85, 0.45);
+  padding: 14px 22px;
+  font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.nl-skip:focus-visible {
+  transform: translate3d(0, 0, 0);
+  outline: none;
+}
+
+/* Hairlines ----------------------------------------------------------------- */
+
+.nl-rule-gold {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(216, 170, 85, 0),
+    rgba(216, 170, 85, 0.85),
+    rgba(216, 170, 85, 0)
+  );
+}
+
+/* Link underline sweep ------------------------------------------------------ */
+
+.nl-link {
+  position: relative;
+}
+
+.nl-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.55s cubic-bezier(0.22, 0.61, 0.21, 1);
+}
+
+.nl-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+/* Venue entries -------------------------------------------------------------- */
+
+.nl-venue {
+  transition: background-color 0.5s ease;
+}
+
+.nl-venue:hover {
+  background-color: rgba(216, 170, 85, 0.028);
+}
+
+.nl-venue-line {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.7s cubic-bezier(0.22, 0.61, 0.21, 1);
+}
+
+.nl-venue:hover .nl-venue-line {
+  transform: scaleX(1);
+}
+
+.nl-venue .nl-venue-logo {
+  filter: saturate(0.92) brightness(0.96);
+  transition: filter 0.5s ease;
+}
+
+.nl-venue:hover .nl-venue-logo {
+  filter: saturate(1) brightness(1.05);
+}
+
+/* Reduced motion -------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-float,
+  .nl-halo,
+  .nl-sheen,
+  .nl-live-dot {
+    animation: none;
+  }
+
+  .nl-sheen {
+    background: none;
+    color: var(--nl-gold);
+    -webkit-text-fill-color: var(--nl-gold);
+  }
+
+  .nl-reveal-armed {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .nl-skip,
+  .nl-link::after,
+  .nl-venue,
+  .nl-venue-line,
+  .nl-venue .nl-venue-logo {
+    transition: none;
+  }
+
+  .nl-glow {
+    display: none;
+  }
+}
