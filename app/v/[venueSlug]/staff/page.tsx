@@ -62,10 +62,10 @@ const QUICK_LINKS: QuickLink[] = [
 async function resolveVenue(
   supabase: any,
   slug: string,
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; organization_id: string } | null> {
   const { data: venue } = await (supabase as any)
     .from("venues")
-    .select("id")
+    .select("id, organization_id")
     .eq("slug", slug)
     .maybeSingle();
   if (venue) return venue;
@@ -75,7 +75,7 @@ async function resolveVenue(
     if (res.ok) {
       const body = await res.json();
       const v = body?.venues?.[0] || body?.venue || body?.data;
-      if (v) return { id: v.id };
+      if (v) return { id: v.id, organization_id: v.organization_id };
     }
   } catch {
     /* swallow */
@@ -109,7 +109,7 @@ function SummaryCard({
   );
 }
 
-/* ─────────── Today's attendance snapshot ─────────── */
+/* ─────────── Today's Attendance Snapshot ─────────── */
 
 function AttendanceSnapshotCard({
   snapshot,
@@ -126,7 +126,7 @@ function AttendanceSnapshotCard({
   return (
     <div className="card">
       <div className="card-head">
-        <h3>Today&apos;s Attendance</h3>
+        <h3>Today&apos;s Attendance Snapshot</h3>
         <Link
           href="attendance"
           className="text-[11px] font-medium text-[#d4a94d] hover:text-[#e0b85e] transition-colors"
@@ -179,7 +179,7 @@ function AttendanceSnapshotCard({
   );
 }
 
-/* ─────────── Quick-link grid ─────────── */
+/* ─────────── Quick-link Grid ─────────── */
 
 function QuickLinkGrid({ venueSlug }: { venueSlug: string }) {
   return (
@@ -205,16 +205,16 @@ function QuickLinkGrid({ venueSlug }: { venueSlug: string }) {
   );
 }
 
-/* ─────────── Quick actions row ─────────── */
+/* ─────────── Quick Actions Row ─────────── */
 
 function QuickActions({ venueSlug }: { venueSlug: string }) {
   return (
     <div className="flex flex-wrap gap-3">
       <Link
-        href={`/v/${venueSlug}/staff/schedule`}
+        href={`/v/${venueSlug}/staff/team`}
         className="btn btn-primary btn-sm"
       >
-        ＋ Add Staff
+        ＋ Add Staff Member
       </Link>
       <Link
         href={`/v/${venueSlug}/staff/schedule`}
@@ -295,92 +295,77 @@ export default function WorkforceCommandPage() {
       setState("loading-data");
       const today = new Date().toISOString().slice(0, 10);
 
-      // ── Total staff ──
+      // ── Total staff query with fallbacks ──
       let totalStaff = 0;
+      let staffList: any[] = [];
+
       try {
-        const { count } = await (supabase as any)
-          .from("staff_profiles")
-          .select("*", { count: "exact", head: true })
+        // Try venue-assigned staff first via staff_venue_assignments
+        const { data: assignments } = await (supabase as any)
+          .from("staff_venue_assignments")
+          .select("staff_id, staff_profiles(*)")
           .eq("venue_id", venue.id);
-        totalStaff = count || 0;
+
+        if (assignments && assignments.length > 0) {
+          staffList = assignments.map((a: any) => a.staff_profiles).filter(Boolean);
+          totalStaff = staffList.length;
+        } else {
+          // Fallback: Query by organization_id
+          const { data: orgStaff } = await (supabase as any)
+            .from("staff_profiles")
+            .select("*")
+            .eq("organization_id", venue.organization_id);
+          if (orgStaff) {
+            staffList = orgStaff;
+            totalStaff = orgStaff.length;
+          }
+        }
       } catch {
-        /* table may not exist */
+        /* table query fallback */
       }
 
-      // ── Active today (from staff_attendance) ──
+      // ── Active today & attendance metrics ──
       let activeToday = 0;
       let checkedIn = 0;
       let late = 0;
-      const absent = 0;
+      let absent = 0;
       let onShift = 0;
       try {
-        // Get attendance records for today — join through shifts
         const { data: attendanceData } = await (supabase as any)
           .from("staff_attendance")
-          .select(`
-            id,
-            checked_in_at,
-            checked_out_at,
-            late_minutes,
-            shift:shift_id (
-              id,
-              status,
-              staff_id
-            )
-          `)
-          .gte("checked_in_at", `${today}T00:00:00`)
-          .lte("checked_in_at", `${today}T23:59:59`);
+          .select("*")
+          .gte("created_at", `${today}T00:00:00`);
 
         if (attendanceData) {
           activeToday = attendanceData.length;
-          checkedIn = attendanceData.filter(
-            (a: any) => a.checked_in_at && !a.late_minutes,
-          ).length;
-          late = attendanceData.filter(
-            (a: any) => a.late_minutes && a.late_minutes > 0,
-          ).length;
-          onShift = attendanceData.filter(
-            (a: any) => a.checked_in_at && !a.checked_out_at,
-          ).length;
+          checkedIn = attendanceData.filter((a: any) => a.status === "checked_in" || a.status === "on_floor").length;
+          late = attendanceData.filter((a: any) => a.status === "late").length;
+          absent = attendanceData.filter((a: any) => a.status === "absent").length;
+          onShift = attendanceData.filter((a: any) => !a.checked_out_at).length;
         }
       } catch {
-        /* table may not exist */
+        /* table query fallback */
       }
 
-      // ── On leave (from staff_deployments or staff_attendance) ──
+      // ── On leave metrics ──
       let onLeave = 0;
       try {
         const { count: leaveCount } = await (supabase as any)
-          .from("staff_attendance")
+          .from("staff_time_off")
           .select("*", { count: "exact", head: true })
-          .eq("venue_id", venue.id)
-          .eq("status", "leave");
+          .eq("status", "approved");
         onLeave = leaveCount || 0;
       } catch {
-        /* table may not exist */
+        /* table query fallback */
       }
 
       // ── Recent staff activity ──
-      let recent: StaffRecord[] = [];
-      try {
-        const { data: staffData } = await (supabase as any)
-          .from("staff_profiles")
-          .select("id, full_name, role, status")
-          .eq("venue_id", venue.id)
-          .order("updated_at", { ascending: false })
-          .limit(5);
-
-        if (staffData) {
-          recent = staffData.map((s: any) => ({
-            id: s.id,
-            full_name: s.full_name || "Unknown",
-            role: s.role || null,
-            status: s.status || null,
-          }));
-        }
-      } catch {
-        /* table may not exist */
-      }
+      const recent: StaffRecord[] = staffList.slice(0, 5).map((s: any) => ({
+        id: s.id,
+        full_name: s.full_name || s.employee_code || "Staff Member",
+        role: s.department || s.job_title || "General Staff",
+        status: s.employment_status || "active",
+      }));
 
       if (!cancelledRef.current) {
         setStats({ totalStaff, activeToday, onShift, onLeave });
@@ -399,7 +384,6 @@ export default function WorkforceCommandPage() {
   }, [venueSlug, supabase]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
     return () => {
       cancelledRef.current = true;
@@ -415,23 +399,15 @@ export default function WorkforceCommandPage() {
           subtitle="WORKFORCE COMMAND · STAFF HUB"
         />
         <div className="page-scroll">
-          {/* Skeleton: summary cards */}
           <div className="metric-grid">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="skeleton-block rounded-lg" style={{ height: 100 }} />
             ))}
           </div>
-          {/* Skeleton: quick link grid */}
           <div className="mb-4 skeleton-line" style={{ width: 180 }} />
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="skeleton-block rounded-lg" style={{ height: 100 }} />
-            ))}
-          </div>
-          {/* Skeleton: action row */}
-          <div className="mt-6 flex gap-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="skeleton-block" style={{ width: 120, height: 36 }} />
             ))}
           </div>
         </div>
@@ -449,7 +425,6 @@ export default function WorkforceCommandPage() {
         />
         <div className="page-scroll">
           <PageError message={error} onRetry={loadData} />
-          {/* Always show quick links even on error */}
           <div className="mt-8">
             <h3 className="section-title mb-4">Quick Links</h3>
             <QuickLinkGrid venueSlug={venueSlug} />
@@ -502,7 +477,6 @@ export default function WorkforceCommandPage() {
           <>
             {/* ── Main Grid: Attendance + Recent Staff ── */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-              {/* Attendance Snapshot — spans 2 cols */}
               <div className="md:col-span-2">
                 <AttendanceSnapshotCard
                   snapshot={attendance}
@@ -513,7 +487,7 @@ export default function WorkforceCommandPage() {
               {/* Recent Staff Activity */}
               <div className="card">
                 <div className="card-head">
-                  <h3>Recent Activity</h3>
+                  <h3>Recent Staff Activity</h3>
                 </div>
                 <div className="card-body">
                   {recentStaff.length === 0 ? (
@@ -553,28 +527,46 @@ export default function WorkforceCommandPage() {
             </div>
           </>
         ) : (
-          /* ── Empty state ── */
-          <div className="empty-state mb-6">
-            <div className="empty-state-icon">♙</div>
-            <p className="empty-state-title">No staff data yet</p>
-            <p className="empty-state-desc">
-              Start building your workforce by adding staff members,
-              creating shifts, and setting up departments. Your staff
-              overview will populate as you add data.
-            </p>
-            <div className="empty-state-actions">
-              <Link
-                href={`/v/${venueSlug}/staff/team`}
-                className="btn btn-primary btn-sm"
-              >
-                ＋ Add Staff Member
-              </Link>
-              <Link
-                href={`/v/${venueSlug}/staff/schedule`}
-                className="btn btn-secondary btn-sm"
-              >
-                ＋ Create Shift
-              </Link>
+          /* ── Guided Setup Sequence Empty State ── */
+          <div className="bg-[#121417] border border-[#d8aa55]/30 rounded-xl p-8 mb-6 space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-full bg-[#d8aa55]/20 border border-[#d8aa55] flex items-center justify-center text-2xl">
+                ⚙️
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white uppercase tracking-wider">Workforce Guided Setup Sequence</h3>
+                <p className="text-xs text-gray-400">Configure your venue staff roster, shifts, and role assignments</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+              <div className="bg-[#1a1c1e] border border-[#ffffff0d] p-4 rounded-lg space-y-2">
+                <span className="text-[10px] font-mono text-[#d8aa55] font-bold">STEP 1</span>
+                <h4 className="font-bold text-white">Add Departments</h4>
+                <p className="text-[11px] text-gray-400">Organize Hosts, Bartenders, Security, Champagne Team.</p>
+                <Link href={`/v/${venueSlug}/staff/departments`} className="inline-block text-[#d8aa55] font-bold text-[11px] hover:underline">Configure Departments →</Link>
+              </div>
+
+              <div className="bg-[#1a1c1e] border border-[#ffffff0d] p-4 rounded-lg space-y-2">
+                <span className="text-[10px] font-mono text-[#d8aa55] font-bold">STEP 2</span>
+                <h4 className="font-bold text-white">Create Staff Roles</h4>
+                <p className="text-[11px] text-gray-400">Assign permissions, level access, and shift rotas.</p>
+                <Link href={`/v/${venueSlug}/staff/departments`} className="inline-block text-[#d8aa55] font-bold text-[11px] hover:underline">Set Up Roles →</Link>
+              </div>
+
+              <div className="bg-[#1a1c1e] border border-[#ffffff0d] p-4 rounded-lg space-y-2">
+                <span className="text-[10px] font-mono text-[#d8aa55] font-bold">STEP 3</span>
+                <h4 className="font-bold text-white">Add Staff Members</h4>
+                <p className="text-[11px] text-gray-400">Onboard staff directly or send portal invitations.</p>
+                <Link href={`/v/${venueSlug}/staff/team`} className="inline-block text-[#d8aa55] font-bold text-[11px] hover:underline">Add Team Members →</Link>
+              </div>
+
+              <div className="bg-[#1a1c1e] border border-[#ffffff0d] p-4 rounded-lg space-y-2">
+                <span className="text-[10px] font-mono text-[#d8aa55] font-bold">STEP 4</span>
+                <h4 className="font-bold text-white">Publish Schedule</h4>
+                <p className="text-[11px] text-gray-400">Schedule tonight&apos;s shift rotas and zone deployments.</p>
+                <Link href={`/v/${venueSlug}/staff/schedule`} className="inline-block text-[#d8aa55] font-bold text-[11px] hover:underline">Publish Rota →</Link>
+              </div>
             </div>
           </div>
         )}
@@ -587,7 +579,7 @@ export default function WorkforceCommandPage() {
 
         {/* ── Quick-link Grid ── */}
         <div>
-          <p className="label-text mb-3">Staff Modules</p>
+          <p className="label-text mb-3">Staff Command Modules</p>
           <QuickLinkGrid venueSlug={venueSlug} />
         </div>
       </div>

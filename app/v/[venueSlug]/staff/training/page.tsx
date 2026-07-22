@@ -3,30 +3,28 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { resolveCanonicalVenue } from "@/lib/utils/canonical-venue-resolver";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 
 // ─── Types ───────────────────────────────────────────────────
 
 interface TrainingCourse {
   id: string;
-  org_id: string;
+  organization_id: string;
   name: string;
   description?: string;
   duration_days?: number;
-  material_url?: string;
-  status?: string;
   created_at?: string;
 }
 
 interface TrainingAssignment {
   id: string;
-  org_id: string;
   course_id: string;
   staff_id: string;
   status: string;
-  due_date?: string;
-  assigned_at?: string;
+  enrolled_at?: string;
   completed_at?: string;
+  expires_at?: string;
 }
 
 interface StaffProfile {
@@ -37,14 +35,15 @@ interface StaffProfile {
 
 // ─── Helpers ─────────────────────────────────────────────────
 
-function getStatusBadge(status: string) {
+function getStatusBadge(status?: string) {
   const map: Record<string, string> = {
-    active: "badge-green",
-    inactive: "badge-gray",
-    draft: "badge-amber",
-    archived: "badge-red",
+    not_started: "badge-gray",
+    in_progress: "badge-blue",
+    completed: "badge-green",
+    expired: "badge-red",
+    renewed: "badge-amber",
   };
-  return map[status] || "badge-gray";
+  return map[status || "not_started"] || "badge-gray";
 }
 
 function getProgressBadge(rate: number) {
@@ -200,13 +199,8 @@ export default function TrainingPage() {
     const timeout = setTimeout(() => controller.abort(), 15000);
 
     try {
-      const { data: venue } = await (supabase as any)
-        .from("venues")
-        .select("id, organization_id")
-        .eq("slug", venueSlug)
-        .single();
-
-      if (!venue) {
+      const venue = await resolveCanonicalVenue(venueSlug);
+      if (!venue || !venue.organization_id) {
         setError("Venue not found");
         setLoading(false);
         clearTimeout(timeout);
@@ -219,16 +213,15 @@ export default function TrainingPage() {
         (supabase as any)
           .from("training_courses")
           .select("*")
-          .eq("org_id", venue.organization_id)
+          .eq("organization_id", venue.organization_id)
           .order("created_at", { ascending: false }),
         (supabase as any)
           .from("training_assignments")
-          .select("*")
-          .eq("org_id", venue.organization_id),
+          .select("*"),
         (supabase as any)
           .from("staff_profiles")
           .select("id, full_name, department")
-          .eq("org_id", venue.organization_id)
+          .eq("organization_id", venue.organization_id)
           .order("full_name", { ascending: true }),
       ]);
 
@@ -269,7 +262,7 @@ export default function TrainingPage() {
     return courses.map((c) => {
       const courseAssignments = assignments.filter((a) => a.course_id === c.id);
       const enrolled = courseAssignments.filter(
-        (a) => a.status === "enrolled" || a.status === "in_progress"
+        (a) => a.status === "not_started" || a.status === "in_progress"
       ).length;
       const completed = courseAssignments.filter((a) => a.status === "completed").length;
       const totalStaff = courseAssignments.length;
@@ -284,7 +277,7 @@ export default function TrainingPage() {
     return staff.map((s) => {
       const staffAssignments = assignments.filter((a) => a.staff_id === s.id);
       const enrolled = staffAssignments.filter(
-        (a) => a.status === "enrolled" || a.status === "in_progress"
+        (a) => a.status === "not_started" || a.status === "in_progress"
       ).length;
       const completed = staffAssignments.filter((a) => a.status === "completed").length;
       const total = staffAssignments.length;
@@ -307,12 +300,10 @@ export default function TrainingPage() {
         const { error: err } = await (supabase as any)
           .from("training_courses")
           .insert({
-            org_id: orgId,
+            organization_id: orgId,
             name: createForm.name.trim(),
             description: createForm.description.trim() || null,
             duration_days: createForm.duration_days || null,
-            material_url: createForm.material_url.trim() || null,
-            status: "active",
           });
 
         if (err) {
@@ -336,18 +327,18 @@ export default function TrainingPage() {
   const handleAssign = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!orgId || !assignForm.course_id || !assignForm.staff_id) return;
+      if (!assignForm.course_id || !assignForm.staff_id) return;
 
       setSubmitting(true);
       try {
         const { error: err } = await (supabase as any)
           .from("training_assignments")
           .insert({
-            org_id: orgId,
             course_id: assignForm.course_id,
             staff_id: assignForm.staff_id,
-            status: "enrolled",
-            due_date: assignForm.due_date || null,
+            status: "not_started",
+            enrolled_at: new Date().toISOString(),
+            expires_at: assignForm.due_date || null,
           });
 
         if (err) {
@@ -363,7 +354,7 @@ export default function TrainingPage() {
         setSubmitting(false);
       }
     },
-    [orgId, assignForm, supabase, loadData]
+    [assignForm, supabase, loadData]
   );
 
   // ── Open Assign for a specific course ──────────────────────
@@ -497,8 +488,8 @@ export default function TrainingPage() {
                       {c.completed}
                     </div>
                     <div style={{ flex: "1" }} className="text-center">
-                      <span className={`badge ${getStatusBadge(c.status || "active")} badge-dot`}>
-                        {c.status || "active"}
+                      <span className={`badge ${getStatusBadge("not_started")} badge-dot`}>
+                        Active
                       </span>
                     </div>
                     <div style={{ flex: "1" }} className="text-right">

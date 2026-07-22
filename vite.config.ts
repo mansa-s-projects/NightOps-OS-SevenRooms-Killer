@@ -49,6 +49,7 @@ export default defineConfig(async () => {
       },
     },
     server: {
+      port: 3003,
       host: "0.0.0.0",
       allowedHosts: ["terminal.local"],
       ...(isCodexSeatbeltSandbox
