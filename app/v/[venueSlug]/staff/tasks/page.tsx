@@ -4,200 +4,471 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { CommandHeader } from "@/components/layout/CommandHeader";
-import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 
+/* ─── Types ─────────────────────────────────────────── */
 interface StaffTask {
   id: string;
   title: string;
   description: string;
-  assigned_to: string;
+  assigned_to: string | null;
   staff_name?: string;
+  staff_department?: string;
   priority: string;
   status: string;
-  due_at: string;
+  due_at: string | null;
   completed_at: string | null;
+  created_at: string;
+  department?: string;
+  shift?: string;
 }
 
+interface StaffProfile {
+  id: string;
+  full_name: string;
+  department: string;
+}
+
+/* ─── Helpers ───────────────────────────────────────── */
+function todayStr(): string { return new Date().toISOString().slice(0, 10); }
+
+function isToday(iso: string | null): boolean {
+  if (!iso) return false;
+  return iso.slice(0, 10) === todayStr();
+}
+
+function isOverdue(due_at: string | null, status: string): boolean {
+  if (!due_at || status === "completed") return false;
+  return new Date(due_at) < new Date();
+}
+
+const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+const PRIORITY_COLORS: Record<string, string> = { high: "red", medium: "amber", low: "gray" };
+
+/* ─── Component ─────────────────────────────────────── */
 export default function TasksPage() {
   const params = useParams();
   const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
+
+  /* state */
   const [tasks, setTasks] = useState<StaffTask[]>([]);
-  const [staff, setStaff] = useState<any[]>([]);
+  const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [venueId, setVenueId] = useState<string | null>(null);
   const [orgId, setOrgId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"all" | "today" | "overdue" | "templates">("all");
+  const [filterDept, setFilterDept] = useState("");
+  const [filterAssignee, setFilterAssignee] = useState("");
+  const [filterPriority, setFilterPriority] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
 
-  // Modal state
+  /* create modal */
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", assigned_to: "", priority: "medium", due_at: "" });
+  const [form, setForm] = useState({ title: "", description: "", assigned_to: "", priority: "medium", due_at: "", shift: "", department: "" });
 
+  /* ── resolve venue ── */
   useEffect(() => {
-      let cancelled = false;
-      const timer = setTimeout(() => { if (!cancelled) { setError("Venue lookup timed out"); setLoading(false); } }, 15000);
-      (async () => {
-        try {
-          let venueRow: any = null;
-          try { const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle(); venueRow = r.data; } catch {}
-          if (!venueRow) { try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0]; } } catch {} }
-          if (!cancelled && venueRow) { setVenueId(venueRow.id); setOrgId(venueRow.organization_id); }
-          else if (!cancelled) { setError("Venue not found"); setLoading(false); }
-        } catch { if (!cancelled) { setError("Failed to load venue"); setLoading(false); } }
-        finally { clearTimeout(timer); }
-      })();
-      return () => { cancelled = true; clearTimeout(timer); };
-    }, [venueSlug, supabase]);
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      if (!cancelled) { setError("Venue lookup timed out"); setLoading(false); }
+    }, 15000);
 
-  useEffect(() => { if (orgId) {
     (async () => {
-      const { data } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
-      setStaff(data || []);
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let venueRow: any = null;
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle();
+          venueRow = r.data;
+        } catch { /* api fallback */ }
+        if (!venueRow) {
+          try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0]; } }
+          catch { /* swallow */ }
+        }
+        if (!cancelled && venueRow) { setVenueId(venueRow.id); setOrgId(venueRow.organization_id); }
+        else if (!cancelled) { setError("Venue not found"); setLoading(false); }
+      } catch { if (!cancelled) { setError("Failed to load venue"); setLoading(false); } }
+      finally { clearTimeout(timeout); }
     })();
-  }}, [orgId, supabase]);
 
+    return () => { cancelled = true; clearTimeout(timeout); };
+  }, [venueSlug, supabase]);
+
+  /* ── load staff & tasks after venue resolved ── */
+  useEffect(() => {
+    if (!venueId || !orgId) return;
+    let cancelled = false;
+
+    (async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
+      const profiles = (data || []) as StaffProfile[];
+      if (cancelled) return;
+      setStaff(profiles);
+
+      try {
+        setLoading(true); setError("");
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
+        if (cancelled) return;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        if (dbError) throw dbError as any;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const enriched: StaffTask[] = (taskData || []).map((t: any) => {
+          const s = profiles.find((p) => p.id === t.assigned_to);
+          return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
+        });
+        setTasks(enriched);
+      } catch (err) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        if ((err as any)?.code === "42P01") { setTasks([]); }
+        else { console.error(err); setError("Failed to load tasks"); }
+      } finally { if (!cancelled) setLoading(false); }
+    })();
+
+    return () => { cancelled = true; };
+  }, [venueId, orgId, supabase]);
+
+  /* ── refetch (used after create/toggle) ── */
   const loadTasks = useCallback(async () => {
     if (!venueId || !orgId) return;
-    try {
-      setLoading(true); setError("");
-      const { data, error: dbError } = await (supabase as any)
-        .from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
-      if (dbError) throw dbError;
-      // Enrich with staff names
-      const enriched = (data || []).map((t: any) => ({
-        ...t,
-        staff_name: staff.find((s: any) => s.id === t.assigned_to)?.full_name || "Unassigned",
-      }));
-      setTasks(enriched);
-    } catch (err: any) {
-      if (err?.code === "42P01") { setTasks([]); }
-      else { console.error(err); setError("Failed to load tasks"); }
-    } finally { setLoading(false); }
-  }, [venueId, orgId, supabase, staff]);
+    setLoading(true); setError("");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: profiles } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
+    const ppl = (profiles || []) as StaffProfile[];
+    setStaff(ppl);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
+    if (dbError) { console.error(dbError); setError("Failed to load tasks"); setLoading(false); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const enriched: StaffTask[] = (taskData || []).map((t: any) => {
+      const s = ppl.find((p) => p.id === t.assigned_to);
+      return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
+    });
+    setTasks(enriched);
+    setLoading(false);
+  }, [venueId, orgId, supabase]);
 
-  useEffect(() => { if (venueId && orgId && staff.length > 0) loadTasks(); }, [venueId, orgId, loadTasks, staff.length]);
+  /* ── computed stats ── */
+  const stats = useMemo(() => {
+    const total = tasks.length;
+    const overdue = tasks.filter((t) => isOverdue(t.due_at, t.status)).length;
+    const completedToday = tasks.filter((t) => t.status === "completed" && isToday(t.completed_at)).length;
+    const completedTotal = tasks.filter((t) => t.status === "completed").length;
+    const completionRate = total > 0 ? Math.round((completedTotal / total) * 100) : 0;
+    return { total, overdue, completedToday, completionRate };
+  }, [tasks]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => { if (loading) { setLoading(false); setError("Request timed out"); } }, 10000);
-    return () => clearTimeout(timer);
-  }, [loading]);
+  /* ── derived filter options ── */
+  const departments = useMemo(() => {
+    const deps = new Set(staff.map((s) => s.department).filter(Boolean));
+    tasks.forEach((t) => { if (t.department) deps.add(t.department); if (t.staff_department) deps.add(t.staff_department); });
+    return Array.from(deps).sort();
+  }, [staff, tasks]);
 
-  const filtered = useMemo(() => {
-    let items = tasks;
-    if (query) { const q = query.toLowerCase(); items = items.filter(t => t.title.toLowerCase().includes(q) || (t.staff_name || "").toLowerCase().includes(q)); }
-    if (statusFilter !== "all") items = items.filter(t => t.status === statusFilter);
+  /* ── filtered & sorted tasks ── */
+  const filteredTasks = useMemo(() => {
+    let items = [...tasks];
+    if (activeTab === "today") items = items.filter((t) => isToday(t.due_at));
+    else if (activeTab === "overdue") items = items.filter((t) => isOverdue(t.due_at, t.status));
+    else if (activeTab === "templates") items = items.filter((t) => t.department === "__template__");
+    if (query) { const q = query.toLowerCase(); items = items.filter((t) => t.title.toLowerCase().includes(q) || (t.staff_name || "").toLowerCase().includes(q)); }
+    if (filterDept) items = items.filter((t) => t.department === filterDept || t.staff_department === filterDept);
+    if (filterAssignee === "unassigned") items = items.filter((t) => !t.assigned_to);
+    else if (filterAssignee) items = items.filter((t) => t.assigned_to === filterAssignee);
+    if (filterPriority) items = items.filter((t) => t.priority === filterPriority);
+    if (filterStatus) items = items.filter((t) => t.status === filterStatus);
+    items.sort((a, b) => {
+      const pa = PRIORITY_ORDER[a.priority] ?? 99, pb = PRIORITY_ORDER[b.priority] ?? 99;
+      if (pa !== pb) return pa - pb;
+      if (a.due_at && b.due_at) return a.due_at.localeCompare(b.due_at);
+      return a.due_at ? -1 : b.due_at ? 1 : 0;
+    });
     return items;
-  }, [tasks, query, statusFilter]);
+  }, [tasks, activeTab, query, filterDept, filterAssignee, filterPriority, filterStatus]);
 
-  const openCreate = () => { setShowCreate(true); setForm({ title: "", description: "", assigned_to: "", priority: "medium", due_at: "" }); };
+  /* ── open create modal ── */
+  const openCreate = () => { setForm({ title: "", description: "", assigned_to: "", priority: "medium", due_at: "", shift: "", department: "" }); setShowCreate(true); };
 
+  /* ── create task ── */
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title || !venueId || !orgId) return;
     try {
       setCreating(true);
-      await (supabase as any).from("staff_tasks").insert({
-        org_id: orgId, venue_id: venueId, title: form.title,
-        description: form.description, assigned_to: form.assigned_to || null,
-        priority: form.priority, status: "pending",
-        due_at: form.due_at || null,
-      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase as any).from("staff_tasks").insert({ organization_id: orgId, venue_id: venueId, title: form.title, description: form.description || null, assigned_to: form.assigned_to || null, priority: form.priority, status: "pending", due_at: form.due_at || null, shift: form.shift || null, department: form.department || null });
       setShowCreate(false);
       loadTasks();
-    } catch (err: any) { setError(err?.message || "Failed to create task"); }
-    finally { setCreating(false); }
+    } catch (err) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setError((err as any)?.message || "Failed to create task");
+    } finally { setCreating(false); }
   };
 
-  const handleStatus = async (id: string, status: string) => {
-    await (supabase as any).from("staff_tasks").update({ status, completed_at: status === "completed" ? new Date().toISOString() : null }).eq("id", id);
+  /* ── toggle status ── */
+  const handleStatus = async (id: string, currentStatus: string) => {
+    const newStatus = currentStatus === "completed" ? "pending" : "completed";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (supabase as any).from("staff_tasks").update({ status: newStatus, completed_at: newStatus === "completed" ? new Date().toISOString() : null }).eq("id", id);
     loadTasks();
   };
 
+  /* ── badge helpers ── */
+  const priorityBadge = (p: string) => (
+    <span className={`badge badge-${PRIORITY_COLORS[p] || "gray"}`}>
+      <span className="badge-dot" />{p}
+    </span>
+  );
+
+  const statusBadge = (s: string) => {
+    const map: Record<string, string> = { pending: "badge-amber", in_progress: "badge-blue", completed: "badge-green", escalated: "badge-red" };
+    return <span className={`badge ${map[s] || "badge-gray"}`}>{s.replace("_", " ")}</span>;
+  };
+
+  /* ── tabs ── */
+  const tabs = [
+    { key: "all" as const, label: "All", count: tasks.length },
+    { key: "today" as const, label: "Today", count: tasks.filter((t) => isToday(t.due_at)).length },
+    { key: "overdue" as const, label: "Overdue", count: tasks.filter((t) => isOverdue(t.due_at, t.status)).length },
+    { key: "templates" as const, label: "Templates", count: tasks.filter((t) => t.department === "__template__").length },
+  ];
+
+  /* ── render ── */
   return (
     <section className="workspace">
-      <CommandHeader title="Tasks & Checklists" subtitle="STAFF · DAILY OPERATIONS" query={query} onQueryChange={setQuery}
-        actions={<button onClick={openCreate} className="px-3 py-1.5 text-xs font-semibold rounded bg-[#d4a94d] text-black hover:bg-[#e0b85e]">+ New Task</button>} />
-      <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
-        {error && !loading && <div className="p-3 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">{error}</div>}
-        {loading ? <PageSkeleton lines={5} /> : tasks.length === 0 ? (
-          <PageEmpty message="No tasks or checklists for ORA. Create opening, closing, and side-work checklists." actionLabel="Create Task" action={openCreate} />
-        ) : (
+      <CommandHeader
+        title="Tasks & Checklists"
+        subtitle="STAFF · DAILY OPERATIONS"
+        query={query}
+        onQueryChange={setQuery}
+        actions={<button onClick={openCreate} className="btn btn-primary btn-sm">+ New Task</button>}
+      />
+
+      <div className="page-scroll">
+        {/* ── Metric cards ── */}
+        <div className="metric-grid">
+          <div className="metric-card">
+            <div className="metric-card-label">Total Tasks</div>
+            <div className="metric-card-value">{stats.total}</div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-card-label">Overdue</div>
+            <div className="metric-card-value" style={{ color: "var(--red)" }}>{stats.overdue}</div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-card-label">Completed Today</div>
+            <div className="metric-card-value" style={{ color: "var(--green)" }}>{stats.completedToday}</div>
+          </div>
+          <div className="metric-card">
+            <div className="metric-card-label">Completion Rate</div>
+            <div className="metric-card-value" style={{ color: "var(--blue)" }}>{stats.completionRate}%</div>
+          </div>
+        </div>
+
+        {/* ── Error state ── */}
+        {error && (
+          <div className="error-state">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--red)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <p className="error-state-message">{error}</p>
+            <button className="btn btn-secondary btn-sm" onClick={loadTasks}>Retry</button>
+          </div>
+        )}
+
+        {/* ── Loading skeleton ── */}
+        {loading && !error && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div className="skeleton-block" style={{ width: "100%" }} />
+            <div className="skeleton-line" style={{ width: "40%" }} />
+            <div className="skeleton-line" style={{ width: "60%" }} />
+            <div className="skeleton-line" style={{ width: "50%" }} />
+            <div className="skeleton-line" style={{ width: "70%" }} />
+            <div className="skeleton-block" style={{ width: "100%" }} />
+          </div>
+        )}
+
+        {/* ── Empty state (no tasks) ── */}
+        {!loading && !error && tasks.length === 0 && (
+          <div className="empty-state">
+            <div className="empty-state-icon">📋</div>
+            <h3 className="empty-state-title">No tasks created yet</h3>
+            <p className="empty-state-desc">
+              Create opening, closing, side-work checklists, and daily tasks for your staff to keep operations running smoothly.
+            </p>
+            <div className="empty-state-actions">
+              <button className="btn btn-primary" onClick={openCreate}>Create Task</button>
+            </div>
+          </div>
+        )}
+
+        {/* ── Tab bar ── */}
+        {!loading && !error && tasks.length > 0 && (
           <>
-            <div className="flex gap-2 flex-wrap">
-              {["all", "pending", "in_progress", "completed", "escalated"].map(s => (
-                <button key={s} onClick={() => setStatusFilter(s)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium ${statusFilter === s ? "bg-zinc-700 text-white" : "bg-[#222] text-zinc-400 hover:bg-[#2a2a2a]"}`}>
-                  {s === "all" ? "All" : s.replace("_", " ").replace(/\b\w/g, c => c.toUpperCase())} ({s === "all" ? tasks.length : tasks.filter(t => t.status === s).length})
+            <div className="tab-bar">
+              {tabs.map((tab) => (
+                <button key={tab.key} className={`tab-item${activeTab === tab.key ? " active" : ""}`} onClick={() => setActiveTab(tab.key)}>
+                  {tab.label} <span style={{ opacity: 0.5, fontSize: "11px" }}>({tab.count})</span>
                 </button>
               ))}
             </div>
-            <div className="flex flex-col gap-2">
-              {filtered.map(t => (
-                <div key={t.id} className="bg-[#1a1a1a] border border-[#333] rounded-lg p-4 flex items-center gap-4">
-                  <input type="checkbox" checked={t.status === "completed"} onChange={() => handleStatus(t.id, t.status === "completed" ? "pending" : "completed")}
-                    className="accent-[#d4a94d] w-4 h-4" />
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-medium ${t.status === "completed" ? "text-zinc-600 line-through" : "text-zinc-200"}`}>{t.title}</p>
-                    {t.description && <p className="text-xs text-zinc-500 mt-0.5 truncate">{t.description}</p>}
-                    <div className="flex gap-3 mt-1">
-                      <span className="text-[10px] text-zinc-600">{t.staff_name || "Unassigned"}</span>
-                      {t.due_at && <span className="text-[10px] text-zinc-600">Due: {new Date(t.due_at).toLocaleDateString()}</span>}
-                    </div>
-                  </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                    t.priority === "high" ? "bg-red-500/20 text-red-400" :
-                    t.priority === "medium" ? "bg-amber-500/20 text-amber-400" :
-                    "bg-zinc-500/20 text-zinc-400"}`}>{t.priority}</span>
-                </div>
-              ))}
+
+            {/* ── Filter bar ── */}
+            <div className="filter-bar">
+              <select className="filter-chip" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} style={{ appearance: "auto", cursor: "pointer" }}>
+                <option value="">All Departments</option>
+                {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <select className="filter-chip" value={filterAssignee} onChange={(e) => setFilterAssignee(e.target.value)} style={{ appearance: "auto", cursor: "pointer" }}>
+                <option value="">All Assignees</option>
+                <option value="unassigned">Unassigned</option>
+                {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+              </select>
+              <select className="filter-chip" value={filterPriority} onChange={(e) => setFilterPriority(e.target.value)} style={{ appearance: "auto", cursor: "pointer" }}>
+                <option value="">All Priorities</option>
+                <option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+              </select>
+              <select className="filter-chip" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ appearance: "auto", cursor: "pointer" }}>
+                <option value="">All Status</option>
+                <option value="pending">Pending</option><option value="in_progress">In Progress</option><option value="completed">Completed</option><option value="escalated">Escalated</option>
+              </select>
+              {(filterDept || filterAssignee || filterPriority || filterStatus) && (
+                <button className="btn btn-ghost btn-sm" onClick={() => { setFilterDept(""); setFilterAssignee(""); setFilterPriority(""); setFilterStatus(""); }}>Clear filters</button>
+              )}
             </div>
-            <p className="text-xs text-zinc-600">{filtered.length} of {tasks.length} task{tasks.length !== 1 ? "s" : ""}</p>
+
+            {/* ── Data table ── */}
+            {filteredTasks.length === 0 ? (
+              <div className="empty-state">
+                <div className="empty-state-icon">🔍</div>
+                <h3 className="empty-state-title">No matching tasks</h3>
+                <p className="empty-state-desc">Try adjusting your filters or search query.</p>
+                <div className="empty-state-actions">
+                  <button className="btn btn-secondary btn-sm" onClick={() => { setFilterDept(""); setFilterAssignee(""); setFilterPriority(""); setFilterStatus(""); setQuery(""); setActiveTab("all"); }}>Reset all filters</button>
+                </div>
+              </div>
+            ) : (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: "36px" }}></th>
+                      <th>Task</th>
+                      <th>Assignee</th>
+                      <th>Priority</th>
+                      <th>Status</th>
+                      <th>Due Date</th>
+                      <th style={{ width: "60px" }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTasks.map((t) => (
+                      <tr key={t.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={t.status === "completed"}
+                            onChange={() => handleStatus(t.id, t.status)}
+                            style={{ accentColor: "var(--accent)", cursor: "pointer", width: "16px", height: "16px" }}
+                          />
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600, fontSize: "13px", color: t.status === "completed" ? "var(--muted2)" : "var(--text)", textDecoration: t.status === "completed" ? "line-through" : "none" }}>
+                            {t.title}
+                          </div>
+                          {t.description && <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px", maxWidth: "280px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.description}</div>}
+                        </td>
+                        <td><span style={{ fontSize: "12px", color: "var(--text2)" }}>{t.staff_name || "Unassigned"}</span></td>
+                        <td>{priorityBadge(t.priority)}</td>
+                        <td>{statusBadge(t.status)}</td>
+                        <td>
+                          <span style={{ fontSize: "12px", color: isOverdue(t.due_at, t.status) ? "var(--red)" : "var(--muted)", fontWeight: isOverdue(t.due_at, t.status) ? 600 : 400 }}>
+                            {t.due_at ? new Date(t.due_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}
+                          </span>
+                        </td>
+                        <td>
+                          {t.status !== "completed" && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => handleStatus(t.id, t.status)} title="Mark complete">✓</button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* ── Summary ── */}
+            <p className="tiny-text" style={{ marginTop: "12px", textAlign: "right" }}>
+              Showing {filteredTasks.length} of {tasks.length} task{tasks.length !== 1 ? "s" : ""}
+            </p>
           </>
         )}
       </div>
+
+      {/* ── Create Task Modal ── */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-[#1a1a1a] rounded-lg shadow-xl border border-[#333] p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold text-white">New Task</h2>
-              <button onClick={() => setShowCreate(false)} className="text-zinc-400 hover:text-white">✕</button>
+        <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>New Task</h2>
+              <button className="modal-close" onClick={() => setShowCreate(false)}>✕</button>
             </div>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Title *</label>
-                <input type="text" value={form.title} onChange={e => setForm({...form, title: e.target.value})}
-                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm" required />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Description</label>
-                <textarea value={form.description} onChange={e => setForm({...form, description: e.target.value})}
-                  className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm" rows={3} />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
+
+            <form onSubmit={handleCreate}>
+              <div className="modal-body">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Assign To</label>
-                  <select value={form.assigned_to} onChange={e => setForm({...form, assigned_to: e.target.value})}
-                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm">
-                    <option value="">Unassigned</option>
-                    {staff.map((s: any) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-                  </select>
+                  <label className="form-label">Title *</label>
+                  <input type="text" className="form-input" placeholder="e.g., Restock VIP bar" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Priority</label>
-                  <select value={form.priority} onChange={e => setForm({...form, priority: e.target.value})}
-                    className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm">
-                    <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                  <label className="form-label">Description</label>
+                  <textarea className="form-input" rows={3} placeholder="Details about this task…" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ resize: "vertical" }} />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div>
+                    <label className="form-label">Assign To</label>
+                    <select className="form-select" value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })}>
+                      <option value="">Unassigned</option>
+                      {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Priority</label>
+                    <select className="form-select" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                      <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                    </select>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div>
+                    <label className="form-label">Due Date</label>
+                    <input type="date" className="form-input" value={form.due_at ? form.due_at.slice(0, 10) : ""} onChange={(e) => setForm({ ...form, due_at: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="form-label">Shift</label>
+                    <select className="form-select" value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })}>
+                      <option value="">No shift</option>
+                      <option value="opening">Opening</option><option value="mid">Mid</option><option value="closing">Closing</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="form-label">Department</label>
+                  <select className="form-select" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                    <option value="">No department</option>
+                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
               </div>
-              <div className="flex gap-3 justify-end pt-4 border-t border-[#333]">
-                <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-sm text-zinc-300 hover:text-white">Cancel</button>
-                <button type="submit" disabled={creating} className="px-4 py-2 text-sm rounded bg-[#d4a94d] text-black font-medium hover:bg-[#e0b85e] disabled:opacity-50">
-                  {creating ? "Creating..." : "Create"}
-                </button>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCreate(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? "Creating..." : "Create Task"}</button>
               </div>
             </form>
           </div>

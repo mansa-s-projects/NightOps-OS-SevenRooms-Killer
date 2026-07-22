@@ -17,7 +17,8 @@
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next",
     "lint:win": "npx eslint . --ignore-pattern dist --ignore-pattern .next",
     "typecheck": "npx tsc --noEmit",
-    "typecheck:win": "npx tsc --noEmit"
+    "typecheck:win": "npx tsc --noEmit",
+    "seed:dev": "npx tsx scripts/seed-development-data.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",
