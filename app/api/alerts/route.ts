@@ -7,6 +7,13 @@ export async function GET(req: Request) {
 
   try {
     const supabase = await createClient();
+
+    // Verify user is authenticated
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return apiError("Unauthorized", 401);
+    }
+
     const { searchParams } = new URL(req.url);
     const venueId = searchParams.get("venueId");
 
@@ -51,6 +58,13 @@ export async function POST(req: Request) {
 
   try {
     const supabase = await createClient();
+
+    // Verify user is authenticated
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return apiError("Unauthorized", 401);
+    }
+
     const body = await req.json();
     const { venueId, title, message, priority } = body;
 

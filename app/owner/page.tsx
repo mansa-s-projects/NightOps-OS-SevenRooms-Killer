@@ -41,8 +41,33 @@ export default function OwnerDashboard() {
 
         setIsOwner(true);
 
+        // Get current user
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          router.replace("/auth/login");
+          return;
+        }
+
+        // Get user's organization memberships to filter venues
+        const { data: orgMemberships } = await supabase
+          .from("memberships")
+          .select("organization_id")
+          .eq("user_id", user.id)
+          .eq("active", true);
+
+        const orgIds = (orgMemberships || []).map((m: any) => m.organization_id);
+
+        // Only fetch venues for organizations user belongs to
+        let venuesQuery = supabase.from("venues").select("*");
+        if (orgIds.length > 0) {
+          venuesQuery = venuesQuery.in("organization_id", orgIds);
+        } else {
+          // User has no organization memberships
+          venuesQuery = venuesQuery.eq("organization_id", "00000000-0000-0000-0000-000000000000"); // Impossible ID
+        }
+
         const [venuesRes, staffRes] = await Promise.all([
-          supabase.from("venues").select("*"),
+          venuesQuery,
           supabase.from("venue_memberships").select("id", { count: "exact" })
         ]);
 

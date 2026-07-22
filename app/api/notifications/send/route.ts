@@ -40,6 +40,16 @@ export const dynamic = "force-dynamic";
 // ============================================================
 export async function POST(req: NextRequest) {
   try {
+    // Import createClient for auth check
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+
+    // Verify user is authenticated
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await req.json();
     const {
       organization_id: orgId,
@@ -65,6 +75,22 @@ export async function POST(req: NextRequest) {
     // Validate required fields
     if (!orgId) {
       return NextResponse.json({ error: "organization_id is required" }, { status: 400 });
+    }
+
+    // Verify user has permission to send notifications for this organization
+    const { data: membership } = await supabase
+      .from("memberships")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("organization_id", orgId)
+      .eq("active", true)
+      .single();
+
+    if (!membership) {
+      return NextResponse.json(
+        { error: "Not authorized to send notifications for this organization" },
+        { status: 403 }
+      );
     }
 
     if (!messageType) {
@@ -175,6 +201,16 @@ export async function POST(req: NextRequest) {
 // ============================================================
 export async function GET(req: NextRequest) {
   try {
+    // Import createClient for auth check
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+
+    // Verify user is authenticated
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const reservationId = searchParams.get("reservation_id");
     const bookingId = searchParams.get("booking_id");
