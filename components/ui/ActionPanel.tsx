@@ -1,6 +1,6 @@
 'use client';
 
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useEffect, useState } from 'react';
 
 export interface ActionPanelProps {
   isOpen: boolean;
@@ -15,6 +15,7 @@ export interface ActionPanelProps {
 /**
  * Reusable in-page drawer/modal/bottom-sheet action container.
  * Keeps Show Command operations within the workspace without page navigation.
+ * Automatically adapts to mobile (< 768px) with bottom-sheet position.
  */
 export const ActionPanel: React.FC<ActionPanelProps> = ({
   isOpen,
@@ -25,9 +26,24 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({
   size = 'md',
   position = 'right',
 }) => {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
   if (!isOpen) return null;
 
+  // On mobile, always use bottom sheet regardless of position prop
+  const effectivePosition = isMobile ? 'bottom' : position;
+
   const getWidthClass = () => {
+    if (isMobile) return 'w-full';
     switch (size) {
       case 'sm':
         return 'w-96';
@@ -39,10 +55,10 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({
   };
 
   const getPositionClass = () => {
-    if (position === 'bottom') {
-      return 'fixed bottom-0 left-0 right-0 max-h-96 rounded-t-lg';
+    if (effectivePosition === 'bottom') {
+      return 'fixed bottom-0 left-0 right-0 max-h-[60vh] rounded-t-lg';
     }
-    if (position === 'center') {
+    if (effectivePosition === 'center') {
       return 'fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-lg max-h-96';
     }
     return 'fixed right-0 top-0 bottom-0 rounded-none';

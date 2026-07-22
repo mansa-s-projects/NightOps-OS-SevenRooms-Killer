@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { resolveCanonicalVenue } from "@/lib/utils/canonical-venue-resolver";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { ResponsiveTable, type TableColumn } from "@/components/ui/ResponsiveTable";
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -60,7 +61,7 @@ function TrainingSkeleton() {
       <CommandHeader title="Training" subtitle="STAFF · COURSES & DEVELOPMENT" />
       <div className="card" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
         {/* metric card skeletons */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="metric-card" style={{ padding: "20px" }}>
               <div className="skeleton-line" style={{ width: "60%", height: "12px", marginBottom: "8px" }} />
@@ -365,6 +366,103 @@ export default function TrainingPage() {
     setAssignModalOpen(true);
   };
 
+  // Define table columns for responsive display
+  const courseColumns: TableColumn[] = useMemo(
+    () => [
+      {
+        key: "name",
+        label: "Course",
+        flex: 2,
+        render: (value, row) => (
+          <div className="text-left">
+            <div className="text-zinc-200 font-medium">{value}</div>
+            {row.description && (
+              <div className="text-zinc-500 text-xs truncate max-w-[300px]">
+                {row.description}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "duration_days",
+        label: "Duration",
+        flex: 1,
+        render: (value) => <>{value ? `${value} days` : "—"}</>,
+      },
+      {
+        key: "enrolled",
+        label: "Enrolled",
+        flex: 1,
+      },
+      {
+        key: "completed",
+        label: "Completed",
+        flex: 1,
+      },
+      {
+        key: "status",
+        label: "Status",
+        flex: 1,
+        render: () => (
+          <span className={`badge badge-gray badge-dot`}>Active</span>
+        ),
+      },
+      {
+        key: "id",
+        label: "Actions",
+        flex: 1,
+        render: (value) => (
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => openAssignForCourse(value)}
+          >
+            Assign
+          </button>
+        ),
+      },
+    ],
+    []
+  );
+
+  const staffColumns: TableColumn[] = useMemo(
+    () => [
+      {
+        key: "full_name",
+        label: "Staff",
+        flex: 2,
+        render: (value) => <div className="text-left text-zinc-200 font-medium">{value}</div>,
+      },
+      {
+        key: "department",
+        label: "Department",
+        flex: 1,
+        render: (value) => <>{value || "—"}</>,
+      },
+      {
+        key: "total",
+        label: "Assigned",
+        flex: 1,
+      },
+      {
+        key: "completed",
+        label: "Completed",
+        flex: 1,
+      },
+      {
+        key: "completionRate",
+        label: "Progress",
+        flex: 1,
+        render: (value) => (
+          <span className={`badge ${getProgressBadge(value)}`}>
+            {value}%
+          </span>
+        ),
+      },
+    ],
+    []
+  );
+
   // ── Loading / Error / Empty ────────────────────────────────
 
   if (loading) return <TrainingSkeleton />;
@@ -402,7 +500,7 @@ export default function TrainingPage() {
 
         <div style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
           {/* ── Summary Cards ──────────────────────────────── */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="metric-card">
               <div className="metric-card-label">Courses</div>
               <div className="metric-card-value">{stats.courses}</div>
@@ -422,7 +520,7 @@ export default function TrainingPage() {
           </div>
 
           {/* ── Tab Bar ────────────────────────────────────── */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="tab-bar">
               <button
                 className={`tab-item ${tab === "courses" ? "active" : ""}`}
@@ -437,15 +535,15 @@ export default function TrainingPage() {
                 Staff Progress
               </button>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
               <button
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm flex-1 sm:flex-none"
                 onClick={() => { setCreateModalOpen(true); resetCreateForm(); }}
               >
                 + Create Training
               </button>
               <button
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm flex-1 sm:flex-none"
                 onClick={() => { resetAssignForm(); setAssignModalOpen(true); }}
               >
                 + Assign
@@ -455,100 +553,20 @@ export default function TrainingPage() {
 
           {/* ── Courses Tab ────────────────────────────────── */}
           {tab === "courses" && (
-            <div className="data-table-wrap">
-              <div className="data-table">
-                <div className="flex items-center gap-4 px-4 py-3 text-[10px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
-                  <div style={{ flex: "2" }}>Course</div>
-                  <div style={{ flex: "1" }} className="text-center">Duration</div>
-                  <div style={{ flex: "1" }} className="text-center">Enrolled</div>
-                  <div style={{ flex: "1" }} className="text-center">Completed</div>
-                  <div style={{ flex: "1" }} className="text-center">Status</div>
-                  <div style={{ flex: "1" }} className="text-right">Actions</div>
-                </div>
-                {courseStats.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center gap-4 px-4 py-3 text-sm border-b border-zinc-800/50 hover:bg-white/[.02] transition-colors"
-                  >
-                    <div style={{ flex: "2" }}>
-                      <div className="text-zinc-200 font-medium">{c.name}</div>
-                      {c.description && (
-                        <div className="text-zinc-500 text-xs truncate max-w-[300px]">
-                          {c.description}
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ flex: "1" }} className="text-center text-zinc-400 text-xs">
-                      {c.duration_days ? `${c.duration_days} days` : "—"}
-                    </div>
-                    <div style={{ flex: "1" }} className="text-center text-zinc-300">
-                      {c.enrolled}
-                    </div>
-                    <div style={{ flex: "1" }} className="text-center text-zinc-300">
-                      {c.completed}
-                    </div>
-                    <div style={{ flex: "1" }} className="text-center">
-                      <span className={`badge ${getStatusBadge("not_started")} badge-dot`}>
-                        Active
-                      </span>
-                    </div>
-                    <div style={{ flex: "1" }} className="text-right">
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => openAssignForCourse(c.id)}
-                      >
-                        Assign
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <ResponsiveTable
+              columns={courseColumns}
+              data={courseStats}
+              emptyMessage="No training courses yet. Create one to get started."
+            />
           )}
 
           {/* ── Staff Progress Tab ─────────────────────────── */}
           {tab === "staff" && (
-            <div className="data-table-wrap">
-              <div className="data-table">
-                <div className="flex items-center gap-4 px-4 py-3 text-[10px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
-                  <div style={{ flex: "2" }}>Staff</div>
-                  <div style={{ flex: "1" }} className="text-center">Department</div>
-                  <div style={{ flex: "1" }} className="text-center">Assigned</div>
-                  <div style={{ flex: "1" }} className="text-center">Completed</div>
-                  <div style={{ flex: "1" }} className="text-center">Progress</div>
-                </div>
-                {staffProgress.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-zinc-500 text-sm">
-                    No staff assignments yet.
-                  </div>
-                ) : (
-                  staffProgress.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex items-center gap-4 px-4 py-3 text-sm border-b border-zinc-800/50 hover:bg-white/[.02] transition-colors"
-                    >
-                      <div style={{ flex: "2" }}>
-                        <div className="text-zinc-200 font-medium">{s.full_name}</div>
-                      </div>
-                      <div style={{ flex: "1" }} className="text-center text-zinc-400 text-xs">
-                        {s.department || "—"}
-                      </div>
-                      <div style={{ flex: "1" }} className="text-center text-zinc-300">
-                        {s.total}
-                      </div>
-                      <div style={{ flex: "1" }} className="text-center text-zinc-300">
-                        {s.completed}
-                      </div>
-                      <div style={{ flex: "1" }} className="text-center">
-                        <span className={`badge ${getProgressBadge(s.completionRate)}`}>
-                          {s.completionRate}%
-                        </span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            <ResponsiveTable
+              columns={staffColumns}
+              data={staffProgress}
+              emptyMessage="No staff assignments yet."
+            />
           )}
         </div>
       </section>
