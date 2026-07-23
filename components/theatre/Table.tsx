@@ -41,6 +41,7 @@ export function Table({
 
   return (
     <div className={`table-wrapper ${compact ? "compact" : ""}`}>
+      <style dangerouslySetInnerHTML={{ __html: styles }} />
       {(title || subtitle || actions) && (
         <div className="table-header">
           <div className="table-header-title">
@@ -98,6 +99,7 @@ export function Table({
                     <div
                       key={`${row.id}-${col.key}`}
                       className="table-cell"
+                      data-label={col.label}
                       style={{ textAlign: col.align || "left" } as React.CSSProperties}
                     >
                       {renderCell

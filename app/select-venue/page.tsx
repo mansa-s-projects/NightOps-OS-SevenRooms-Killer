@@ -203,7 +203,7 @@ export default async function SelectVenuePage() {
         <div style={{ padding: "32px clamp(24px,4vw,72px) 80px" }}>
           {venues.length > 0 ? (
             <div
-              className="grid w-full"
+              className="grid w-full venue-grid-cols"
               style={{
                 gridTemplateColumns: "repeat(3,minmax(0,1fr))",
                 gap: "clamp(18px,2vw,30px)",
