@@ -78,10 +78,10 @@ export default function TasksPage() {
 
     (async () => {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         let venueRow: any = null;
         try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+           
           const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle();
           venueRow = r.data;
         } catch { /* api fallback */ }
@@ -104,7 +104,7 @@ export default function TasksPage() {
     let cancelled = false;
 
     (async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const { data } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
       const profiles = (data || []) as StaffProfile[];
       if (cancelled) return;
@@ -112,19 +112,19 @@ export default function TasksPage() {
 
       try {
         setLoading(true); setError("");
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
         if (cancelled) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         if (dbError) throw dbError as any;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         const enriched: StaffTask[] = (taskData || []).map((t: any) => {
           const s = profiles.find((p) => p.id === t.assigned_to);
           return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
         });
         setTasks(enriched);
       } catch (err) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         if ((err as any)?.code === "42P01") { setTasks([]); }
         else { console.error(err); setError("Failed to load tasks"); }
       } finally { if (!cancelled) setLoading(false); }
@@ -137,14 +137,14 @@ export default function TasksPage() {
   const loadTasks = useCallback(async () => {
     if (!venueId || !orgId) return;
     setLoading(true); setError("");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const { data: profiles } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
     const ppl = (profiles || []) as StaffProfile[];
     setStaff(ppl);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
     if (dbError) { console.error(dbError); setError("Failed to load tasks"); setLoading(false); return; }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const enriched: StaffTask[] = (taskData || []).map((t: any) => {
       const s = ppl.find((p) => p.id === t.assigned_to);
       return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
@@ -200,12 +200,12 @@ export default function TasksPage() {
     if (!form.title || !venueId || !orgId) return;
     try {
       setCreating(true);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       await (supabase as any).from("staff_tasks").insert({ organization_id: orgId, venue_id: venueId, title: form.title, description: form.description || null, assigned_to: form.assigned_to || null, priority: form.priority, status: "pending", due_at: form.due_at || null, shift: form.shift || null, department: form.department || null });
       setShowCreate(false);
       loadTasks();
     } catch (err) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       setError((err as any)?.message || "Failed to create task");
     } finally { setCreating(false); }
   };
@@ -213,7 +213,7 @@ export default function TasksPage() {
   /* ── toggle status ── */
   const handleStatus = async (id: string, currentStatus: string) => {
     const newStatus = currentStatus === "completed" ? "pending" : "completed";
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     await (supabase as any).from("staff_tasks").update({ status: newStatus, completed_at: newStatus === "completed" ? new Date().toISOString() : null }).eq("id", id);
     loadTasks();
   };

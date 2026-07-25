@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
  * MUST NEVER be set in production.
  */
 export async function proxy(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({
+  const supabaseResponse = NextResponse.next({
     request: {
       headers: request.headers,
     },

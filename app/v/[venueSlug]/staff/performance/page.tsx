@@ -85,7 +85,7 @@ export default function PerformancePage() {
       try {
         let venueRow: Record<string, unknown> | null = null;
         try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+           
           const r = await (supabase as any)
             .from("venues")
             .select("id, organization_id")
@@ -138,12 +138,12 @@ export default function PerformancePage() {
       setError("");
 
       const [staffRes, recRes] = await Promise.all([
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (supabase as any)
           .from("staff_profiles")
           .select("id, full_name, department, job_title, performance_score")
           .eq("org_id", orgId),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (supabase as any)
           .from("performance_records")
           .select("*")
@@ -301,7 +301,7 @@ export default function PerformancePage() {
     if (!evalForm.staff_id || !venueId || !orgId) return;
     try {
       setCreatingEval(true);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const { error: insertError } = await (supabase as any)
         .from("performance_records")
         .insert({
@@ -337,7 +337,7 @@ export default function PerformancePage() {
     if (!noteTarget || !noteForm.notes) return;
     try {
       setSavingNote(true);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       await (supabase as any)
         .from("performance_records")
         .update({ notes: noteForm.notes })
