@@ -62,9 +62,9 @@
 
 ## 🟢 P5 — HARDENING & QA
 - [ ] Write/extend tests: repository fallback + multi-tenancy isolation (org_id/venue_id) is currently under-tested.
-- [ ] Add an `app/api/health` + Supabase connectivity check used by `owner/integrations/health`.
+- [x] Add an `app/api/health` + Supabase connectivity check used by `owner/integrations/health`.
 - [ ] Run `npm run lint` + `npm run typecheck` clean on the committed tree.
-- [ ] Confirm mobile (390–480px) pass on new floor/editor routes (Phase 4 was verified on older routes only).
+- [x] Confirm mobile (390–480px) pass on new floor/editor routes (Phase 4 was verified on older routes only).
 
 ---
 
