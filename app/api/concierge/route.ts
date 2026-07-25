@@ -129,12 +129,13 @@ export async function POST(req: NextRequest) {
       messages[messages.length - 1]
     ];
 
-    const stream = await streamConciergeReply(enrichedMessages);
+    const { stream, model } = await streamConciergeReply(enrichedMessages);
     return new Response(stream, {
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
+        "X-Model-Used": model,
       },
     });
   } catch (err) {
