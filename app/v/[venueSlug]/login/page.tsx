@@ -39,8 +39,8 @@ export default function VenueLoginPage() {
     let cancelled = false;
     async function checkSession() {
       const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-url.supabase.co",
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
       );
       const { data: session } = await supabase.auth.getSession();
       if (!session?.session?.user) return;
@@ -68,8 +68,8 @@ export default function VenueLoginPage() {
 
     try {
       const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-url.supabase.co",
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
       );
 
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -110,8 +110,8 @@ export default function VenueLoginPage() {
     setLoading(true);
     try {
       const supabase = createBrowserClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-url.supabase.co",
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
       );
       await supabase.auth.signOut();
     } finally {

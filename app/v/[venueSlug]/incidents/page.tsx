@@ -28,7 +28,7 @@ interface Incident {
   resolution: string | null;
   created_at: string;
   resolved_at: string | null;
-  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+   
   profiles?: any;
 }
 
@@ -164,7 +164,7 @@ export default function IncidentsPage() {
         let venueRow: any = null;
         // Try Supabase first
         try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+           
           const r = await (supabase as any)
             .from("venues")
             .select("id, organization_id")
@@ -280,9 +280,9 @@ export default function IncidentsPage() {
         return;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const { data } = await (supabase as any).auth.getUser();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const userId = (data?.user as any)?.id || "";
 
       try {
@@ -463,7 +463,7 @@ export default function IncidentsPage() {
     reported_by: "",
   }));
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const tableData = tableRows as any;
 
   // ── Build mock activity timeline from incident data ──────────────────────

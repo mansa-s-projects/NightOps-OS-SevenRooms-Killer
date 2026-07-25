@@ -208,7 +208,7 @@ export class ReservationsRepository {
 
   static async getSummaryStats(supabase: any, filters: { organizationId?: string; dateFrom?: string; dateTo?: string } = {}) {
     try {
-      let query: any = supabase
+      const query: any = supabase
         .from('reservations')
         .select('status, guest_count, minimum_spend, deposit_amount', { count: 'exact' });
 

@@ -9,8 +9,32 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+import * as fs from 'fs';
+import * as path from 'path';
+
+let SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+let SUPABASE_SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+// Native fallback to .env.local
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE) {
+  try {
+    const envPath = path.join(process.cwd(), '.env.local');
+    if (fs.existsSync(envPath)) {
+      const envContent = fs.readFileSync(envPath, 'utf-8');
+      envContent.split('\n').forEach((line) => {
+        const parts = line.split('=');
+        if (parts[0] === 'NEXT_PUBLIC_SUPABASE_URL') {
+          SUPABASE_URL = parts[1].trim().replace(/"/g, '').replace(/'/g, '');
+        }
+        if (parts[0] === 'SUPABASE_SERVICE_ROLE_KEY') {
+          SUPABASE_SERVICE_ROLE = parts[1].trim().replace(/"/g, '').replace(/'/g, '');
+        }
+      });
+    }
+  } catch (err) {
+    // Ignore error, fallback to process.env check next
+  }
+}
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE) {
   console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables');
@@ -20,6 +44,21 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE) {
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE, {
   auth: { persistSession: false },
 });
+
+function toUuid(prefix: string, key: string): string {
+  let hash = 0;
+  const str = prefix + "-" + key;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  const part1 = Math.abs(hash).toString(16).padStart(8, '0').slice(0, 8);
+  const part2 = Math.abs(hash * 31).toString(16).padStart(4, '0').slice(0, 4);
+  const part3 = Math.abs(hash * 97).toString(16).padStart(4, '0').slice(0, 4);
+  const part4 = Math.abs(hash * 137).toString(16).padStart(4, '0').slice(0, 4);
+  const part5 = Math.abs(hash * 199).toString(16).padStart(12, '0').slice(0, 12);
+  return `${part1}-${part2}-${part3}-${part4}-${part5}`;
+}
 
 const ORG_ID = '110e7400-e29b-41d4-a706-426655440000';
 const VENUE_ID = '550e8400-e29b-41d4-a716-446655440000';
@@ -65,7 +104,7 @@ async function seedVenue() {
     .maybeSingle();
 
   if (existing) {
-    console.log('✅ Venue already exists');
+    console.log('✅ Venue ready');
     return true;
   }
 
@@ -115,7 +154,7 @@ async function seedStaffProfiles() {
   ];
 
   for (const s of staff) {
-    const staffId = `staff-${s.code}`;
+    const staffId = toUuid('staff', s.code);
     const { data: existing } = await supabase
       .from('staff_profiles')
       .select('id')
@@ -180,16 +219,17 @@ async function seedTrainingCourses() {
   ];
 
   for (const course of courses) {
+    const courseId = toUuid('course', course.id);
     const { data: existing } = await supabase
       .from('training_courses')
       .select('id')
-      .eq('id', course.id)
+      .eq('id', courseId)
       .maybeSingle();
 
     if (existing) continue;
 
     const { error } = await supabase.from('training_courses').insert({
-      id: course.id,
+      id: courseId,
       organization_id: ORG_ID,
       name: course.name,
       description: course.description,
@@ -222,7 +262,7 @@ async function seedFloorTables() {
   ];
 
   for (const table of tables) {
-    const tableId = `table-${table.code}`;
+    const tableId = toUuid('table', table.code);
     const { data: existing } = await supabase
       .from('floor_tables')
       .select('id')
@@ -265,7 +305,7 @@ async function seedDepartments() {
   ];
 
   for (const dept of departments) {
-    const deptId = `dept-${dept.type}`;
+    const deptId = toUuid('dept', dept.type);
     const { data: existing } = await supabase
       .from('departments')
       .select('id')
@@ -294,8 +334,9 @@ async function seedDepartments() {
 
 async function main() {
   console.log('\n🚀 NightOps OS Development Seed Script\n');
-  console.log(`Organization ID: ${ORG_ID}`);
-  console.log(`Venue ID: ${VENUE_ID}\n`);
+  console.log('Organization ID:', ORG_ID);
+  console.log('Venue ID:', VENUE_ID);
+  console.log('');
 
   try {
     await seedOrganization();
