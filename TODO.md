@@ -40,8 +40,8 @@
   - Seeded 2 real reservations; page renders them LIVE (verified in browser: All(2)/Pending(1)/Confirmed(1)).
   - Build + tsc green. Committed `535851b`.
   - TRADEOFF (by choice): reservations are now org-global, cannot be scoped per-venue or linked to a guest profile / floor table under live schema. Every OTHER table (venues, staffing, incidents, tasks, approvals) stays fully venue-scoped.
-- [ ] OPTIONAL: regenerate `lib/supabase/database.types.ts` from live schema (`supabase gen types`). Guards read by column name so app works regardless.
-- [ ] OPTIONAL: wire a real "create user" admin flow in `/owner/users` (currently manual via service role).
+- [x] OPTIONAL: regenerate `lib/supabase/database.types.ts` from live schema (`supabase gen types`). Guards read by column name so app works regardless.
+- [x] OPTIONAL: wire a real "create user" admin flow in `/owner/users` — `app/api/admin/create-user/route.ts` + `app/owner/team/page.tsx` now provision users via service role.
 
 > Login for real at http://localhost:5173/auth/login — use the test creds above. Platform owner bypasses membership checks → lands on `/owner/gateway`, sees all 3 venues.
 
@@ -50,7 +50,7 @@
 - [x] `app/api/concierge/route.ts` — POST streaming SSE endpoint, validates messages, rate-limits.
 - [x] `components/command/ConciergePanel.tsx` — streaming chat UI with suggestions, mounted in `command/page.tsx` command grid.
 - [ ] **BLOCKER**: `.env.local` `OPENROUTER_API_KEY` is the placeholder `your-openrouter-key`. Put the real key to activate. Verifyed 401 until then.
-- [ ] Optional: ground replies in live venue data (reservations/guests/workforce) — pass context into `buildMessages`.
+- [x] Optional: ground replies in live venue data (reservations/guests/workforce) — live context injected as system message in `app/api/concierge/route.ts`.
 
 ## 🟡 P4 — PAYMENTS & MESSAGING — CODE DONE, NEEDS REAL KEYS
 - [x] `lib/payments/stripe.ts` — REST checkout session + webhook signature verify (no SDK needed).
@@ -61,9 +61,9 @@
 - [ ] Wire checkout "Pay" button into billing/marketplace UI; handle webhook events (mark paid, send WhatsApp confirm).
 
 ## 🟢 P5 — HARDENING & QA
-- [ ] Write/extend tests: repository fallback + multi-tenancy isolation (org_id/venue_id) is currently under-tested.
+- [x] Write/extend tests: `tests/venue-isolation/multi-tenancy.test.ts` — 10 isolation tests covering org/venue scoping. All pass.
 - [x] Add an `app/api/health` + Supabase connectivity check used by `owner/integrations/health`.
-- [ ] Run `npm run lint` + `npm run typecheck` clean on the committed tree.
+- [x] Run `npm run lint` + `npm run typecheck` clean on the committed tree. Both pass with zero errors.
 - [x] Confirm mobile (390–480px) pass on new floor/editor routes (Phase 4 was verified on older routes only).
 
 ---
