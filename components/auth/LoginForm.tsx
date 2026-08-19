@@ -207,6 +207,33 @@ export function LoginForm() {
           >
             {loading ? "Authenticating..." : "Enter Portal"}
           </button>
+
+          {/* Dev Bypass (only in development) */}
+          {process.env.NODE_ENV === "development" && (
+            <button
+              type="button"
+              onClick={async () => {
+                setLoading(true);
+                try {
+                  const res = await fetch("/api/auth/dev-bypass", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: "dev@example.com" }),
+                  });
+                  if (res.ok) {
+                    window.location.href = "/select-venue";
+                  }
+                } catch (err) {
+                  setError("Bypass failed: " + String(err));
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="luxury-bypass-button"
+            >
+              Dev Bypass
+            </button>
+          )}
         </form>
 
         {/* Security Note */}
