@@ -59,21 +59,19 @@ export default function HealthPage() {
     }
   }, []);
 
-  useEffect(() => {
+  const fetchHealth = useCallback(async () => {
     setLoading(true);
-    fetchHealthData().then((json) => {
-      setData(json);
-      setLastChecked(new Date());
-      setLoading(false);
-    });
-    const interval = setInterval(() => {
-      fetchHealthData().then((json) => {
-        setData(json);
-        setLastChecked(new Date());
-      });
-    }, 30_000);
-    return () => clearInterval(interval);
+    const json = await fetchHealthData();
+    setData(json);
+    setLastChecked(new Date());
+    setLoading(false);
   }, [fetchHealthData]);
+
+  useEffect(() => {
+    fetchHealth();
+    const interval = setInterval(fetchHealth, 30_000);
+    return () => clearInterval(interval);
+  }, [fetchHealth]);
 
   const uptime = data?.uptime != null
     ? `${Math.floor(data.uptime / 3600)}h ${Math.floor((data.uptime % 3600) / 60)}m ${Math.floor(data.uptime % 60)}s`
