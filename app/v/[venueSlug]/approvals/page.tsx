@@ -39,16 +39,9 @@ export default function ApprovalsPage() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [venueSlug, supabase]);
 
-  useEffect(() => {
-    if (organizationId) {
-      loadApprovals();
-    }
-  }, [organizationId, statusFilter]);
-
   const loadApprovals = useCallback(async () => {
     if (!organizationId) return;
     try {
-      setLoading(true);
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Request timed out")), 15000)
       );
@@ -65,10 +58,14 @@ export default function ApprovalsPage() {
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load approvals";
       setError(message);
-    } finally {
-      setLoading(false);
     }
   }, [supabase, organizationId, venueId, statusFilter]);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    setLoading(true);
+    loadApprovals().finally(() => setLoading(false));
+  }, [organizationId, statusFilter, loadApprovals]);
 
   const handleApprove = useCallback(
     async (id: string, decision: "approved" | "rejected") => {

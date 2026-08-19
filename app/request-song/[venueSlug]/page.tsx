@@ -97,7 +97,7 @@ export default function GuestSongRequestPage() {
           </div>
           <h2 className="text-2xl font-bold text-white">Request Received!</h2>
           <p className="text-xs text-gray-400">
-            Your song request for <span className="text-[#d8aa55] font-semibold">"{songTitle}"</span> has been sent to the DJ booth for moderation.
+            Your song request for <span className="text-[#d8aa55] font-semibold">&quot;{songTitle}&quot;</span> has been sent to the DJ booth for moderation.
           </p>
           <button
             onClick={() => {

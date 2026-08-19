@@ -50,25 +50,30 @@ export default function HealthPage() {
   const [loading, setLoading] = useState(true);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
 
-  const fetchHealth = useCallback(async () => {
-    setLoading(true);
+  const fetchHealthData = useCallback(async (): Promise<HealthData> => {
     try {
       const res = await fetch("/api/health");
-      const json: HealthData = await res.json();
-      setData(json);
+      return await res.json();
     } catch {
-      setData({ status: "error", database: "unknown", message: "Could not reach health endpoint." });
-    } finally {
-      setLoading(false);
-      setLastChecked(new Date());
+      return { status: "error", database: "unknown", message: "Could not reach health endpoint." } as HealthData;
     }
   }, []);
 
   useEffect(() => {
-    fetchHealth();
-    const interval = setInterval(fetchHealth, 30_000); // auto-refresh every 30s
+    setLoading(true);
+    fetchHealthData().then((json) => {
+      setData(json);
+      setLastChecked(new Date());
+      setLoading(false);
+    });
+    const interval = setInterval(() => {
+      fetchHealthData().then((json) => {
+        setData(json);
+        setLastChecked(new Date());
+      });
+    }, 30_000);
     return () => clearInterval(interval);
-  }, [fetchHealth]);
+  }, [fetchHealthData]);
 
   const uptime = data?.uptime != null
     ? `${Math.floor(data.uptime / 3600)}h ${Math.floor((data.uptime % 3600) / 60)}m ${Math.floor(data.uptime % 60)}s`

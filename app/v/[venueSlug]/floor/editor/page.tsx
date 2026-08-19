@@ -260,8 +260,6 @@ function DraggableZone({
   const resizeStart = useRef({ x: 0, y: 0, zoneX: 0, zoneY: 0, zoneW: 0, zoneH: 0, position: '' });
   const labelInputRef = useRef<HTMLInputElement>(null);
 
-  if (!zone.isVisible) return null;
-
   /* ── Drag handlers ── */
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (zone.isLocked) return;
@@ -342,6 +340,8 @@ function DraggableZone({
 
   const bgColor = zone.backgroundColor || ZONE_TYPE_COLORS[zone.zoneType] || '#6b7280';
   const borderColor = zone.borderColor || bgColor;
+
+  if (!zone.isVisible) return null;
 
   return (
     <div
