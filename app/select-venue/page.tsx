@@ -38,45 +38,6 @@ const VENUE_ACCENTS: Record<string, string> = {
   "black-tape": "#c9cbd0",
 };
 
-const DEV_FALLBACK_VENUES: VenueData[] = [
-  {
-    slug: "ora",
-    name: "ORA Club Dubai",
-    displayName: "ORA",
-    subtitle: "Al Habtoor City · Business Bay · Hilton Dubai Al Habtoor City",
-    status: "LIVE",
-    guests: 187,
-    staff: 24,
-    capacity: 85,
-    accent: "#d9ad61",
-    backgroundImage: "/logos/venues/ora.webp.png",
-  },
-  {
-    slug: "avenue",
-    name: "Avenue Club",
-    displayName: "AVENUE",
-    subtitle: "Shangri-La Dubai · Sheikh Zayed Road",
-    status: "LIVE",
-    guests: 142,
-    staff: 18,
-    capacity: 72,
-    accent: "#d64949",
-    backgroundImage: "/logos/venues/avenue.webp.png",
-  },
-  {
-    slug: "black-tape",
-    name: "Black Tape",
-    displayName: "BLACK TAPE",
-    subtitle: "Al Habtoor City · Business Bay · Hilton Dubai Al Habtoor City",
-    status: "LIVE",
-    guests: 96,
-    staff: 14,
-    capacity: 64,
-    accent: "#c9cbd0",
-    backgroundImage: "/logos/venues/tape.webp.png",
-  },
-];
-
 export default async function SelectVenuePage() {
   const user = await requireUser();
   const memberships = await loadUserMemberships(user.id);
@@ -146,11 +107,7 @@ export default async function SelectVenuePage() {
     })
   );
 
-  let venues = venueDetails.filter((v): v is VenueData => v !== null);
-
-  if (venues.length === 0 && process.env.NODE_ENV === "development") {
-    venues = DEV_FALLBACK_VENUES;
-  }
+  const venues = venueDetails.filter((v): v is VenueData => v !== null);
 
   return (
     <main className="min-h-screen text-white select-none" style={{ backgroundColor: "#070808" }}>
