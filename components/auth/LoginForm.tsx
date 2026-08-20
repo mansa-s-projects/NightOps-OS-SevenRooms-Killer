@@ -208,20 +208,35 @@ export function LoginForm() {
                   const res = await fetch("/api/auth/dev-bypass", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email: "dev@example.com" }),
+                    body: JSON.stringify({}),
                   });
-                  if (res.ok) {
-                    window.location.href = "/select-venue";
+
+                  if (!res.ok) {
+                    const data = await res.json();
+                    throw new Error(data.details || data.error || "Dev bypass failed");
                   }
+
+                  const data = await res.json();
+                  console.log("[dev-bypass] Success:", data);
+
+                  setTransitioning(true);
+                  await new Promise((r) => setTimeout(r, 100));
+
+                  // Use the server-side resolver to determine correct destination
+                  window.location.assign(data.nextUrl || "/auth/complete");
                 } catch (err) {
-                  setError("Bypass failed: " + String(err));
+                  setError(
+                    err instanceof Error
+                      ? `Dev bypass failed: ${err.message}`
+                      : "Dev bypass failed"
+                  );
                 } finally {
                   setLoading(false);
                 }
               }}
               className="luxury-bypass-button"
             >
-              Dev Bypass
+              Dev Bypass (Owner)
             </button>
           )}
         </form>
