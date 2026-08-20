@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { resolvePostLoginDestination as canonicalResolver } from "@/lib/auth/canonical-resolver";
 
 export interface AuthedUser {
   id: string;
@@ -185,96 +186,11 @@ export async function loadUserMemberships(userId: string): Promise<UserMembershi
 }
 
 /**
- * Determine the post-login destination for a user (rules A–G from the spec).
+ * Determine the post-login destination for a user
+ * DEPRECATED: Use canonical-resolver.ts instead
+ * Kept for backwards compatibility
  */
 export async function resolvePostLoginDestination(userId: string): Promise<string> {
-  const supabase = await createClient();
-
-  // Get user profile
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("is_platform_owner")
-    .eq("id", userId)
-    .single();
-
-  if (profile?.is_platform_owner) {
-    return "/select-venue";
-  }
-
-  // Check for suspension
-  const { data: orgMemberships } = await supabase
-    .from("organization_memberships")
-    .select("status")
-    .eq("user_id", userId);
-
-  const { data: venueMemberships } = await supabase
-    .from("venue_memberships")
-    .select("status")
-    .eq("user_id", userId);
-
-  const isSuspended =
-    (orgMemberships || []).some((m: any) => m.status === "suspended") ||
-    (venueMemberships || []).some((m: any) => m.status === "suspended");
-
-  if (isSuspended) {
-    // The caller is responsible for signing out before redirecting
-    return "/unauthorized?reason=suspended";
-  }
-
-  // Check for MFA requirement
-  const { data: securitySettings } = await supabase
-    .from("user_security_settings")
-    .select("mfa_required")
-    .eq("user_id", userId)
-    .single();
-
-  if (securitySettings?.mfa_required) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session && (session as { aal?: string }).aal === "aal1") {
-      return "/auth/mfa/verify";
-    }
-  }
-
-  // Check org membership (owner/executive = gateway)
-  const { data: orgMembershipRoles } = await supabase
-    .from("organization_memberships")
-    .select(
-      `
-      organization_id,
-      roles!inner(key)
-    `
-    )
-    .eq("user_id", userId)
-    .eq("status", "active");
-
-  const hasOrgRole = (orgMembershipRoles || []).some((m: any) =>
-    ["organization_owner", "group_executive"].includes(m.roles.key)
-  );
-
-  if (hasOrgRole) {
-    return "/owner/gateway";
-  }
-
-  // Check venue memberships
-  const { data: venueMembersInfo } = await supabase
-    .from("venue_memberships")
-    .select("venue_id, venues!inner(slug)")
-    .eq("user_id", userId)
-    .eq("status", "active");
-
-  const activeVenues = venueMembersInfo || [];
-
-  if (activeVenues.length === 0) {
-    return "/select-venue";
-  }
-
-  if (activeVenues.length === 1) {
-    const venue = activeVenues[0].venues as unknown as { slug: string } | { slug: string }[];
-    const venueSlug = Array.isArray(venue) ? venue[0]?.slug : venue?.slug;
-    return `/v/${venueSlug}/command`;
-  }
-
-  return "/select-venue";
+  const result = await canonicalResolver(userId);
+  return result?.destination || "/auth/login";
 }

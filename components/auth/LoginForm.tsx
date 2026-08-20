@@ -49,20 +49,10 @@ export function LoginForm() {
 
         console.log("[login] auth completed");
 
-        const destinationResponse = await fetch("/api/auth/destination", {
-          cache: "no-store",
-        });
-        const result = (await destinationResponse.json()) as {
-          destination?: string;
-        };
-
-        if (!destinationResponse.ok || !result.destination) {
-          throw new Error("We could not open your workspace. Please try again.");
-        }
-
         setTransitioning(true);
         await new Promise(r => setTimeout(r, 100));
-        window.location.assign(result.destination);
+        // Redirect to auth/complete for server-side destination resolution
+        window.location.assign("/auth/complete");
       };
 
       await Promise.race([loginPromise(), timeoutPromise]);
