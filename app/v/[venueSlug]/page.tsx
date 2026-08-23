@@ -24,13 +24,24 @@ export default async function VenueRootPage({
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Dev bypass: allow access if auth cookies present in dev mode
+  let userId = user?.id;
+  if (!userId && process.env.NODE_ENV === "development") {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    const cookieStr = cookieStore.toString();
+    if (cookieStr.includes("sb-") && cookieStr.includes("auth-token")) {
+      userId = "dev-user-bypass";
+    }
+  }
+
   // Rule 1: Unauthenticated users go to W&W login
-  if (!user) {
+  if (!userId) {
     redirect("/auth/login");
   }
 
   // Get user's authorization context
-  const context = await resolveUserAuthContext(user.id);
+  const context = await resolveUserAuthContext(userId);
 
   if (!context) {
     // No auth context = invalid user

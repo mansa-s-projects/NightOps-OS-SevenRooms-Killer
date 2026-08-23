@@ -42,6 +42,31 @@ export interface PostLoginDestination {
 export async function resolveUserAuthContext(
   userId: string
 ): Promise<UserAuthContext | null> {
+  // Dev bypass: return full context for dev user
+  if (userId === "dev-user-bypass") {
+    return {
+      userId,
+      email: "dev@nightops.local",
+      isPlatformOwner: true,
+      organizationIds: [],
+      organizationRoles: {},
+      venueIds: [],
+      venueRoles: {},
+      permissions: [
+        "owner.view",
+        "venues.view",
+        "venues.switch",
+        "command.view",
+        "reservations.read",
+        "reservations.create",
+        "floor.view",
+        "staff.view",
+      ],
+      suspendedAt: null,
+      canSwitchVenue: true,
+    };
+  }
+
   const supabase = await createClient();
 
   // 1. Get user profile
@@ -369,7 +394,7 @@ export async function resolvePostLoginDestination(
   if (venueSlugs.length === 0) {
     return {
       userId,
-      destination: "/no-access",
+      destination: "/select-venue",
       allowedVenueSlugs: [],
       primaryVenueSlug: null,
       canSwitchVenue: false,

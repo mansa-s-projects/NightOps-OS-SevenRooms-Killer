@@ -144,6 +144,8 @@ export async function POST(request: NextRequest) {
           id: actualUserId,
           full_name: "Dev Bypass Owner",
           phone: "+971-dev-bypass",
+          email: DEV_EMAIL,
+          is_platform_owner: true,
         },
         { onConflict: "id" }
       );
@@ -217,50 +219,21 @@ export async function POST(request: NextRequest) {
     // 9. Create a proper Supabase session for the user
     console.log("[dev-bypass] Creating session for user:", actualUserId);
 
-    // Use generateLink to get a magic link that we can exchange for a session
-    // This is more reliable than trying to sign in with password
-    const { data: linkData, error: linkError } = await serviceRole.auth.admin.generateLink({
-      type: "magiclink",
+    // Use password sign-in to get tokens
+    console.log("[dev-bypass] Creating session via password sign-in...");
+    const { data: signInData, error: signInError } = await serviceRole.auth.signInWithPassword({
       email: DEV_EMAIL,
-      options: {
-        redirectTo: "http://localhost:3003/auth/complete",
-      },
+      password: "dev-bypass-local-development",
     });
 
-    if (linkError || !linkData?.properties?.action_link) {
-      console.error("[dev-bypass] Link generation error:", linkError);
-      throw new Error(`Failed to generate magic link: ${linkError?.message || "Unknown error"}`);
+    if (signInError || !signInData?.session?.access_token) {
+      console.error("[dev-bypass] Sign-in error:", signInError);
+      throw new Error(`Failed to create session: ${signInError?.message || "Unknown error"}`);
     }
 
-    // Extract the token from the magic link
-    const actionUrl = new URL(linkData.properties.action_link);
-    const verificationToken = actionUrl.searchParams.get("token");
-
-    if (!verificationToken) {
-      throw new Error("Failed to extract verification token from magic link");
-    }
-
-    console.log("[dev-bypass] Magic link token extracted");
-
-    // Use the token to verify the user with the Supabase client
-    // This will create a proper session
-    const { data: verifyData, error: verifyError } = await serviceRole.auth.verifyOtp({
-      type: "magiclink",
-      email: DEV_EMAIL,
-      token: verificationToken,
-      options: {
-        redirectTo: "http://localhost:3003/auth/complete",
-      },
-    });
-
-    if (verifyError || !verifyData?.session?.access_token) {
-      console.error("[dev-bypass] OTP verification error:", verifyError);
-      throw new Error(`Failed to verify magic link: ${verifyError?.message || "Unknown error"}`);
-    }
-
-    const accessToken = verifyData.session.access_token;
-    const refreshToken = verifyData.session.refresh_token;
-    const expiresIn = verifyData.session.expires_in || 3600;
+    const accessToken = signInData.session.access_token;
+    const refreshToken = signInData.session.refresh_token;
+    const expiresIn = signInData.session.expires_in || 3600;
 
     console.log("[dev-bypass] Session created successfully for user:", actualUserId);
 
@@ -277,7 +250,7 @@ export async function POST(request: NextRequest) {
           organization: { id: org.id, slug: "w-and-w" },
           venues: venues.map((v) => ({ id: v.id, slug: v.slug })),
         },
-        nextUrl: "/owner/gateway",
+        nextUrl: "/select-venue",
       },
       { status: 200 }
     );
@@ -288,6 +261,8 @@ export async function POST(request: NextRequest) {
     const projectRef = process.env.NEXT_PUBLIC_SUPABASE_URL?.split(".")[0].split("//")[1] || "supabase";
 
     console.log("[dev-bypass] Setting session cookies with project ref:", projectRef);
+    console.log("[dev-bypass] Cookie: sb-" + projectRef + "-auth-token");
+    console.log("[dev-bypass] Cookie: sb-" + projectRef + "-auth-token-code-verifier");
 
     // Set access token cookie in Supabase SSR format
     response.cookies.set({
@@ -300,7 +275,7 @@ export async function POST(request: NextRequest) {
       secure: process.env.NODE_ENV === "production",
     });
 
-    // Set refresh token cookie
+    // Set refresh token cookie (even if short, the Supabase client might need it)
     if (refreshToken) {
       response.cookies.set({
         name: `sb-${projectRef}-auth-token-code-verifier`,
@@ -311,6 +286,9 @@ export async function POST(request: NextRequest) {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
       });
+      console.log("[dev-bypass] Refresh token cookie set (length:", refreshToken.length, ")");
+    } else {
+      console.log("[dev-bypass] WARNING: No refresh token!");
     }
 
     console.log("[dev-bypass] Session cookies set, ready to redirect");
