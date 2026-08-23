@@ -184,7 +184,7 @@ export function LoginForm() {
               />
               <span>Keep me signed in</span>
             </label>
-            <a href="#" className="luxury-forgot-link">
+            <a href="/auth/forgot-password" className="luxury-forgot-link">
               Forgot password?
             </a>
           </div>
@@ -204,20 +204,26 @@ export function LoginForm() {
               type="button"
               onClick={async () => {
                 setLoading(true);
+                setError("");
                 try {
+                  console.log("[dev-bypass-ui] Calling /api/auth/dev-bypass");
                   const res = await fetch("/api/auth/dev-bypass", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({}),
                   });
 
+                  const data = await res.json();
+                  console.log("[dev-bypass-ui] Response:", data);
+
                   if (!res.ok) {
-                    const data = await res.json();
-                    throw new Error(data.details || data.error || "Dev bypass failed");
+                    console.error("[dev-bypass-ui] Error response:", data);
+                    const errorMsg = data.details || data.error || `HTTP ${res.status}`;
+                    const helpMsg = data.help ? `\n\n${data.help}` : "";
+                    throw new Error(`${errorMsg}${helpMsg}`);
                   }
 
-                  const data = await res.json();
-                  console.log("[dev-bypass] Success:", data);
+                  console.log("[dev-bypass-ui] Success, redirecting to:", data.nextUrl);
 
                   setTransitioning(true);
                   await new Promise((r) => setTimeout(r, 100));
@@ -225,11 +231,10 @@ export function LoginForm() {
                   // Use the server-side resolver to determine correct destination
                   window.location.assign(data.nextUrl || "/auth/complete");
                 } catch (err) {
-                  setError(
-                    err instanceof Error
-                      ? `Dev bypass failed: ${err.message}`
-                      : "Dev bypass failed"
-                  );
+                  const errorMsg =
+                    err instanceof Error ? err.message : "Dev bypass failed";
+                  console.error("[dev-bypass-ui] Error:", errorMsg);
+                  setError(errorMsg);
                 } finally {
                   setLoading(false);
                 }

@@ -27,48 +27,123 @@ export async function POST(request: NextRequest) {
     const DEV_USER_ID = "110e7400-e29b-41d4-a706-426655440000";
     const DEV_EMAIL = "dev@nightops.local";
 
+    console.log("[dev-bypass] Starting bypass for user:", DEV_USER_ID);
+
     // 1. Ensure W&W organization exists
+    console.log("[dev-bypass] Looking for W&W organization...");
     const { data: org, error: orgError } = await serviceRole
       .from("organizations")
       .select("id")
       .eq("slug", "w-and-w")
       .single();
 
-    if (orgError || !org) {
-      throw new Error("W&W organization not found. Run seed.sql first.");
+    if (orgError) {
+      console.error("[dev-bypass] Organization lookup error:", orgError);
+      throw new Error(`Organization lookup failed: ${orgError.message}`);
     }
 
+    if (!org) {
+      console.error("[dev-bypass] W&W organization not found");
+      throw new Error("W&W organization not found. Run 'npm run seed' first.");
+    }
+
+    console.log("[dev-bypass] Found W&W org:", org.id);
+
     // 2. Get all W&W venues
+    console.log("[dev-bypass] Looking for W&W venues...");
     const { data: venues, error: venuesError } = await serviceRole
       .from("venues")
       .select("id, slug")
       .eq("organization_id", org.id);
 
-    if (venuesError || !venues || venues.length === 0) {
-      throw new Error("W&W venues not found. Run seed.sql first.");
+    if (venuesError) {
+      console.error("[dev-bypass] Venues lookup error:", venuesError);
+      throw new Error(`Venues lookup failed: ${venuesError.message}`);
     }
 
+    if (!venues || venues.length === 0) {
+      console.error("[dev-bypass] No venues found for org", org.id);
+      throw new Error("No W&W venues found. Run 'npm run seed' first.");
+    }
+
+    console.log("[dev-bypass] Found venues:", venues.map(v => v.slug));
+
     // 3. Get organization_owner role
+    console.log("[dev-bypass] Looking for organization_owner role...");
     const { data: ownerRole, error: roleError } = await serviceRole
       .from("roles")
       .select("id")
       .eq("key", "organization_owner")
       .single();
 
-    if (roleError || !ownerRole) {
-      throw new Error("organization_owner role not found. Run seed.sql first.");
+    if (roleError) {
+      console.error("[dev-bypass] Role lookup error:", roleError);
+      throw new Error(`Organization owner role lookup failed: ${roleError.message}`);
     }
 
-    // 4. Ensure profile exists and is marked as organization owner
+    if (!ownerRole) {
+      console.error("[dev-bypass] Organization owner role not found");
+      throw new Error("organization_owner role not found. Run 'npm run seed' first.");
+    }
+
+    console.log("[dev-bypass] Found org_owner role:", ownerRole.id);
+
+    // 4. Create auth user FIRST (profiles has FK to auth.users)
+    console.log("[dev-bypass] Creating auth user...");
+    let actualUserId = DEV_USER_ID;
+
+    // Check if user already exists by ID
+    let { data: existingAuth } = await serviceRole.auth.admin.getUserById(DEV_USER_ID);
+
+    if (!existingAuth?.user) {
+      // Try to create new auth user (will generate its own ID)
+      const { data: newAuthData, error: createAuthError } = await serviceRole.auth.admin.createUser({
+        email: DEV_EMAIL,
+        password: "dev-bypass-local-development",
+        email_confirm: true,
+        user_metadata: {
+          dev_bypass: true,
+          created_via: "dev_bypass_api",
+        },
+      });
+
+      if (createAuthError) {
+        // If user already exists, get them by email
+        const isAlreadyExists = createAuthError.message?.toLowerCase().includes("already") ||
+                                createAuthError.message?.toLowerCase().includes("registered") ||
+                                createAuthError.message?.toLowerCase().includes("exists");
+
+        if (isAlreadyExists) {
+          console.log("[dev-bypass] User already exists, searching by email...");
+          const { data: listData } = await serviceRole.auth.admin.listUsers();
+          const existingUser = listData?.users?.find(u => u.email === DEV_EMAIL);
+          if (existingUser) {
+            actualUserId = existingUser.id;
+            console.log("[dev-bypass] Found existing auth user by email:", actualUserId);
+          } else {
+            throw new Error(`User email exists but not found in admin list`);
+          }
+        } else {
+          throw new Error(`Failed to create auth user: ${createAuthError.message}`);
+        }
+      } else if (newAuthData?.user?.id) {
+        actualUserId = newAuthData.user.id;
+        console.log("[dev-bypass] Created new auth user with ID:", actualUserId);
+      }
+    } else {
+      actualUserId = existingAuth.user.id;
+      console.log("[dev-bypass] Using existing auth user (by ID):", actualUserId);
+    }
+
+    // 5. Create profile (now auth user exists)
+    console.log("[dev-bypass] Creating profile for user:", actualUserId);
     const { error: profileError } = await serviceRole
       .from("profiles")
       .upsert(
         {
-          id: DEV_USER_ID,
-          email: DEV_EMAIL,
-          is_platform_owner: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          id: actualUserId,
+          full_name: "Dev Bypass Owner",
+          phone: "+971-dev-bypass",
         },
         { onConflict: "id" }
       );
@@ -78,16 +153,17 @@ export async function POST(request: NextRequest) {
       throw new Error(`Failed to create profile: ${profileError.message}`);
     }
 
-    // 5. Create organization membership (organization_owner)
+    // 6. Create organization membership (organization_owner)
+    console.log("[dev-bypass] Creating org membership...");
     const { error: orgMemberError } = await serviceRole
       .from("organization_memberships")
       .upsert(
         {
-          user_id: DEV_USER_ID,
+          user_id: actualUserId,
           organization_id: org.id,
           role_id: ownerRole.id,
           status: "active",
-          invited_by: DEV_USER_ID,
+          invited_by: actualUserId,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },
@@ -99,7 +175,8 @@ export async function POST(request: NextRequest) {
       throw new Error(`Failed to create org membership: ${orgMemberError.message}`);
     }
 
-    // 6. Get general_manager role for venues
+    // 7. Get general_manager role for venues
+    console.log("[dev-bypass] Looking for general_manager role...");
     const { data: gmRole, error: gmRoleError } = await serviceRole
       .from("roles")
       .select("id")
@@ -110,17 +187,19 @@ export async function POST(request: NextRequest) {
       throw new Error("general_manager role not found. Run seed.sql first.");
     }
 
-    // 7. Create venue memberships (general_manager for all venues)
+    // 8. Create venue memberships (general_manager for all venues)
+    console.log("[dev-bypass] Creating venue memberships...");
     for (const venue of venues) {
       const { error: venueMemberError } = await serviceRole
         .from("venue_memberships")
         .upsert(
           {
-            user_id: DEV_USER_ID,
+            user_id: actualUserId,
             venue_id: venue.id,
+            organization_id: org.id,
             role_id: gmRole.id,
             status: "active",
-            invited_by: DEV_USER_ID,
+            invited_by: actualUserId,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           },
@@ -135,26 +214,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 8. Create/update Supabase auth user with admin API
-    const { data: existingAuth } = await serviceRole.auth.admin.getUserById(DEV_USER_ID);
-
-    if (!existingAuth?.user) {
-      const { error: createAuthError } = await serviceRole.auth.admin.createUser({
-        email: DEV_EMAIL,
-        password: "dev-bypass-local-development",
-        email_confirm: true,
-        user_metadata: {
-          dev_bypass: true,
-          created_via: "dev_bypass_api",
-        },
-      });
-
-      if (createAuthError && !createAuthError.message?.includes("already exists")) {
-        throw new Error(`Failed to create auth user: ${createAuthError.message}`);
-      }
-    }
-
     // 9. Generate a magic link to get a valid session token
+    console.log("[dev-bypass] Generating magic link for:", actualUserId);
     const { data: linkData, error: linkError } = await serviceRole.auth.admin.generateLink({
       type: "magiclink",
       email: DEV_EMAIL,
@@ -173,12 +234,13 @@ export async function POST(request: NextRequest) {
     }
 
     // 10. Create response with dev identity info
+    console.log("[dev-bypass] Dev bypass completed successfully!");
     const response = NextResponse.json(
       {
         success: true,
         message: "Dev bypass: W&W Owner identity created",
         user: {
-          id: DEV_USER_ID,
+          id: actualUserId,
           email: DEV_EMAIL,
           role: "organization_owner",
           organization: { id: org.id, slug: "w-and-w" },
@@ -205,11 +267,27 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("Dev bypass error:", error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    const errorStack = error instanceof Error ? error.stack : undefined;
+
+    console.error("[dev-bypass] FAILED:", errorMessage);
+    if (errorStack) {
+      console.error("[dev-bypass] Stack:", errorStack);
+    }
+
     return NextResponse.json(
       {
+        success: false,
         error: "Dev bypass failed",
-        details: error instanceof Error ? error.message : String(error),
+        details: errorMessage,
+        // Include helpful debugging info
+        checks: {
+          nodeEnv: process.env.NODE_ENV,
+          disableAuthGate: process.env.DISABLE_AUTH_GATE,
+          hasServiceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
+          hasSupabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
+        },
+        help: "Check server logs for full error details. Make sure 'npm run seed' was executed.",
       },
       { status: 500 }
     );
