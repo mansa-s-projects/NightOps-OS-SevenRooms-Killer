@@ -13,11 +13,7 @@ STABLE
 SECURITY DEFINER
 SET search_path=public AS $$
   SELECT COALESCE((SELECT is_platform_owner FROM public.profiles WHERE id = auth.uid()), false)
-  OR EXISTS(
-    SELECT 1 FROM public.organization_memberships om
-    WHERE om.user_id = auth.uid()
-      AND om.status = 'active'
-  )
+  OR (auth.uid() IS NOT NULL AND (SELECT COUNT(*) FROM public.organization_memberships WHERE user_id = auth.uid() AND status = 'active') > 0)
   OR EXISTS(
     SELECT 1 FROM public.organization_memberships om
     WHERE om.user_id = auth.uid()
@@ -29,5 +25,10 @@ SET search_path=public AS $$
     WHERE m.user_id = auth.uid()
       AND m.organization_id = target
       AND m.active
+  )
+  OR EXISTS(
+    SELECT 1 FROM public.venue_memberships vm
+    WHERE vm.user_id = auth.uid()
+      AND vm.status = 'active'
   )
 $$;

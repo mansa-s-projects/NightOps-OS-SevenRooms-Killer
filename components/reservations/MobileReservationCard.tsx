@@ -104,7 +104,7 @@ export function MobileReservationCard({ reservation, onAction, onView }: MobileR
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "8px" }}>
         <div>
           <span style={{ fontSize: "9px", color: "#5d6463", display: "block", marginBottom: "1px" }}>DATE & TIME</span>
-          <span style={{ fontSize: "11px", color: "#a0b0b0" }}>{formatDate(reservation.reservation_date)} {formatTime(reservation.reservation_date)}</span>
+          <span style={{ fontSize: "11px", color: "#a0b0b0" }}>{formatDate(reservation.arrival_at)} {formatTime(reservation.arrival_at)}</span>
         </div>
         <div>
           <span style={{ fontSize: "9px", color: "#5d6463", display: "block", marginBottom: "1px" }}>GUESTS</span>

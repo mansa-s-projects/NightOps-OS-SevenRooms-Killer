@@ -302,10 +302,10 @@ export default function ReservationsPage() {
         return (
           <div>
             <div style={{ color: "#e0e0e0", fontSize: "11px", fontWeight: 500 }}>
-              {formatDate(res.reservation_date)}
+              {formatDate(res.arrival_at)}
             </div>
             <div style={{ color: "#5d6463", fontSize: "10px" }}>
-              {formatTime(res.reservation_date)}
+              {formatTime(res.arrival_at)}
             </div>
           </div>
         );

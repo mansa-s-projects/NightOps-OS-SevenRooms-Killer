@@ -183,8 +183,8 @@ export default function VenueCommandPage() {
         const { data: resData } = await (supabase as any)
           .from("reservations")
           .select("id, guest_name, party_size, reservation_time, status, guest_count")
-          .gte("reservation_date", `${today}T00:00:00`)
-          .lte("reservation_date", `${today}T23:59:59`)
+          .gte("arrival_at", `${today}T00:00:00`)
+          .lte("arrival_at", `${today}T23:59:59`)
           .order("reservation_time", { ascending: true });
 
         if (resData) {

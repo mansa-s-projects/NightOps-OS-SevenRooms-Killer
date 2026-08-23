@@ -16,7 +16,7 @@ async function getLiveContextString(supabase: any): Promise<string> {
       { data: staff }
     ] = await Promise.all([
       supabase.from("venues").select("name, slug, live_guests, live_staff, max_capacity"),
-      supabase.from("reservations").select("guest_count, contact_phone, reservation_date, conversation_summary, status").order("reservation_date", { ascending: true }).limit(10),
+      supabase.from("reservations").select("guest_count, contact_phone, arrival_at, conversation_summary, status").order("arrival_at", { ascending: true }).limit(10),
       supabase.from("incidents").select("category, severity, location, description, status").limit(5),
       supabase.from("staff_profiles").select("employee_code, job_title, department, employment_status").limit(15)
     ]);
@@ -38,7 +38,7 @@ async function getLiveContextString(supabase: any): Promise<string> {
     context += "### Today's Reservations (Latest 10)\n";
     if (reservations && reservations.length > 0) {
       reservations.forEach((r: any) => {
-        const dateStr = new Date(r.reservation_date).toLocaleDateString("en-US", { timeZone: "Asia/Dubai" });
+        const dateStr = new Date(r.arrival_at).toLocaleDateString("en-US", { timeZone: "Asia/Dubai" });
         context += `- **[${r.status.toUpperCase()}]** Phone: ${r.contact_phone}, PAX: ${r.guest_count}, Date: ${dateStr}\n  *Summary*: ${r.conversation_summary || "No summary provided"}\n`;
       });
     } else {

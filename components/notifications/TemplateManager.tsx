@@ -75,7 +75,7 @@ function TemplatePreview({
     guest_first_name: "Guest",
     guest_last_name: "",
     booking_reference: "BK-00001",
-    reservation_date: new Date().toLocaleDateString(),
+    arrival_at: new Date().toLocaleDateString(),
     reservation_time: "20:00",
     guest_count: "2",
     arrival_instructions: "Please arrive 15 minutes before your reservation.",
@@ -385,7 +385,7 @@ function TemplateEditor({
               Body Template{" "}
               <span className="text-gray-600 normal-case">
                 (use {"{{variable}}"}) — Available: venue_name, guest_first_name, booking_reference,
-                reservation_date, reservation_time, guest_count, arrival_instructions,
+                arrival_at, reservation_time, guest_count, arrival_instructions,
                 management_url, calendar_url, venue_phone
               </span>
             </label>
@@ -394,8 +394,8 @@ function TemplateEditor({
               onChange={(e) => setFormData({ ...formData, body_template: e.target.value })}
               placeholder={
                 isEmail
-                  ? "Hello {{guest_first_name}},\n\nYour reservation at {{venue_name}} has been confirmed.\n\nDate: {{reservation_date}}\nTime: {{reservation_time}}\nGuests: {{guest_count}}\n\nReference: {{booking_reference}}"
-                  : "Hi {{guest_first_name}}, your {{venue_name}} reservation is confirmed for {{reservation_date}} at {{reservation_time}}. Ref: {{booking_reference}}"
+                  ? "Hello {{guest_first_name}},\n\nYour reservation at {{venue_name}} has been confirmed.\n\nDate: {{arrival_at}}\nTime: {{reservation_time}}\nGuests: {{guest_count}}\n\nReference: {{booking_reference}}"
+                  : "Hi {{guest_first_name}}, your {{venue_name}} reservation is confirmed for {{arrival_at}} at {{reservation_time}}. Ref: {{booking_reference}}"
               }
               rows={10}
               className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-sm text-white font-mono resize-y"
@@ -407,7 +407,7 @@ function TemplateEditor({
           <div className="p-3 bg-blue-500/5 border border-blue-500/10 rounded text-[11px] text-gray-400">
             <strong className="text-gray-300">Template variables:</strong> Use {"{{variable_name}}"} syntax.
             Common variables: venue_name, guest_first_name, guest_last_name, booking_reference,
-            reservation_date, reservation_time, guest_count, arrival_instructions, management_url,
+            arrival_at, reservation_time, guest_count, arrival_instructions, management_url,
             calendar_url, venue_phone, deposit_amount, notes.
           </div>
 

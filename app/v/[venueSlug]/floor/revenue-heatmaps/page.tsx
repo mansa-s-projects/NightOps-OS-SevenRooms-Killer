@@ -8,7 +8,7 @@ import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStat
 
 interface ReservationRecord {
   id: string;
-  reservation_date: string;
+  arrival_at: string;
   guest_count: number;
   contact_phone: string | null;
   status: string;
@@ -79,10 +79,10 @@ export default function RevenueHeatmapsPage() {
 
       const { data, error: queryError } = await (supabase as any)
         .from("reservations")
-        .select("id, reservation_date, guest_count, contact_phone, status, created_at")
-        .gte("reservation_date", `${dateFrom}T00:00:00`)
-        .lte("reservation_date", `${dateTo}T23:59:59`)
-        .order("reservation_date", { ascending: true });
+        .select("id, arrival_at, guest_count, contact_phone, status, created_at")
+        .gte("arrival_at", `${dateFrom}T00:00:00`)
+        .lte("arrival_at", `${dateTo}T23:59:59`)
+        .order("arrival_at", { ascending: true });
 
       if (queryError) throw queryError;
 
@@ -114,7 +114,7 @@ export default function RevenueHeatmapsPage() {
     const map = new Map<string, DailyStats>();
 
     for (const r of reservations) {
-      const day = r.reservation_date ? r.reservation_date.split("T")[0] : "unknown";
+      const day = r.arrival_at ? r.arrival_at.split("T")[0] : "unknown";
       if (!map.has(day)) {
         map.set(day, {
           date: day,

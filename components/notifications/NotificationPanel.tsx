@@ -264,7 +264,7 @@ export function NotificationPanel({
             venue_name: venueSlug,
             guest_first_name: guestName || "Guest",
             booking_reference: reservationId?.substring(0, 8) || "",
-            reservation_date: new Date().toLocaleDateString(),
+            arrival_at: new Date().toLocaleDateString(),
             reservation_time: "—",
             guest_count: "—",
             arrival_instructions: "Please arrive 15 minutes before your reservation.",
