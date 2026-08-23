@@ -214,21 +214,55 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 9. Create a valid session token using admin API
-    console.log("[dev-bypass] Creating session token for:", actualUserId);
-    const { data: sessionData, error: sessionError } = await serviceRole.auth.admin.createSession({
-      user_id: actualUserId,
-      expires_in: 604800, // 7 days
+    // 9. Create a proper Supabase session for the user
+    console.log("[dev-bypass] Creating session for user:", actualUserId);
+
+    // Use generateLink to get a magic link that we can exchange for a session
+    // This is more reliable than trying to sign in with password
+    const { data: linkData, error: linkError } = await serviceRole.auth.admin.generateLink({
+      type: "magiclink",
+      email: DEV_EMAIL,
+      options: {
+        redirectTo: "http://localhost:3003/auth/complete",
+      },
     });
 
-    if (sessionError || !sessionData?.session?.access_token) {
-      throw new Error(`Failed to create session: ${sessionError?.message || "Unknown error"}`);
+    if (linkError || !linkData?.properties?.action_link) {
+      console.error("[dev-bypass] Link generation error:", linkError);
+      throw new Error(`Failed to generate magic link: ${linkError?.message || "Unknown error"}`);
     }
 
-    const token = sessionData.session.access_token;
-    const refreshToken = sessionData.session.refresh_token;
+    // Extract the token from the magic link
+    const actionUrl = new URL(linkData.properties.action_link);
+    const verificationToken = actionUrl.searchParams.get("token");
 
-    console.log("[dev-bypass] Session tokens generated successfully");
+    if (!verificationToken) {
+      throw new Error("Failed to extract verification token from magic link");
+    }
+
+    console.log("[dev-bypass] Magic link token extracted");
+
+    // Use the token to verify the user with the Supabase client
+    // This will create a proper session
+    const { data: verifyData, error: verifyError } = await serviceRole.auth.verifyOtp({
+      type: "magiclink",
+      email: DEV_EMAIL,
+      token: verificationToken,
+      options: {
+        redirectTo: "http://localhost:3003/auth/complete",
+      },
+    });
+
+    if (verifyError || !verifyData?.session?.access_token) {
+      console.error("[dev-bypass] OTP verification error:", verifyError);
+      throw new Error(`Failed to verify magic link: ${verifyError?.message || "Unknown error"}`);
+    }
+
+    const accessToken = verifyData.session.access_token;
+    const refreshToken = verifyData.session.refresh_token;
+    const expiresIn = verifyData.session.expires_in || 3600;
+
+    console.log("[dev-bypass] Session created successfully for user:", actualUserId);
 
     // 10. Create response with dev identity info
     console.log("[dev-bypass] Dev bypass completed successfully!");
@@ -243,40 +277,43 @@ export async function POST(request: NextRequest) {
           organization: { id: org.id, slug: "w-and-w" },
           venues: venues.map((v) => ({ id: v.id, slug: v.slug })),
         },
-        nextUrl: "/auth/complete",
+        nextUrl: "/owner/gateway",
       },
       { status: 200 }
     );
 
-    // 11. Set Supabase session cookies (following SSR pattern)
-    const expiresIn = 7 * 24 * 60 * 60; // 7 days
-    const expiresAt = new Date(Date.now() + expiresIn * 1000);
+    // 11. Set proper Supabase session cookies
+    // Format: sb-{project}-auth-token for access token
+    const expiresAt = new Date(Date.now() + (expiresIn || 3600) * 1000);
+    const projectRef = process.env.NEXT_PUBLIC_SUPABASE_URL?.split(".")[0].split("//")[1] || "supabase";
 
-    console.log("[dev-bypass] Setting session cookies");
+    console.log("[dev-bypass] Setting session cookies with project ref:", projectRef);
 
-    // Set access token cookie
+    // Set access token cookie in Supabase SSR format
     response.cookies.set({
-      name: "sb-auth-token",
-      value: token,
+      name: `sb-${projectRef}-auth-token`,
+      value: accessToken,
       path: "/",
-      expires: expiresAt,
+      maxAge: expiresIn || 3600,
       sameSite: "lax",
-      httpOnly: false,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
     });
 
     // Set refresh token cookie
     if (refreshToken) {
       response.cookies.set({
-        name: "sb-refresh-token",
+        name: `sb-${projectRef}-auth-token-code-verifier`,
         value: refreshToken,
         path: "/",
-        expires: expiresAt,
+        maxAge: 604800, // 7 days
         sameSite: "lax",
-        httpOnly: false,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
       });
     }
 
-    console.log("[dev-bypass] Ready to redirect to:", "/owner/gateway");
+    console.log("[dev-bypass] Session cookies set, ready to redirect");
     return response;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
