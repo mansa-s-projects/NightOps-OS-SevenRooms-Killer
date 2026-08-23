@@ -214,24 +214,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 9. Generate a magic link to get a valid session token
-    console.log("[dev-bypass] Generating magic link for:", actualUserId);
-    const { data: linkData, error: linkError } = await serviceRole.auth.admin.generateLink({
-      type: "magiclink",
-      email: DEV_EMAIL,
+    // 9. Create a valid session token using admin API
+    console.log("[dev-bypass] Creating session token for:", actualUserId);
+    const { data: sessionData, error: sessionError } = await serviceRole.auth.admin.createSession({
+      user_id: actualUserId,
+      expires_in: 604800, // 7 days
     });
 
-    if (linkError || !linkData?.properties?.action_link) {
-      throw new Error(`Failed to generate session link: ${linkError?.message || "Unknown error"}`);
+    if (sessionError || !sessionData?.session?.access_token) {
+      throw new Error(`Failed to create session: ${sessionError?.message || "Unknown error"}`);
     }
 
-    // Extract the token from the magic link
-    const actionUrl = new URL(linkData.properties.action_link);
-    const token = actionUrl.searchParams.get("token");
+    const token = sessionData.session.access_token;
+    const refreshToken = sessionData.session.refresh_token;
 
-    if (!token) {
-      throw new Error("Failed to extract session token from magic link");
-    }
+    console.log("[dev-bypass] Session tokens generated successfully");
 
     // 10. Create response with dev identity info
     console.log("[dev-bypass] Dev bypass completed successfully!");
@@ -252,9 +249,10 @@ export async function POST(request: NextRequest) {
     );
 
     // 11. Set Supabase session cookies (following SSR pattern)
-    // The magic link token can be used as the session token
     const expiresIn = 7 * 24 * 60 * 60; // 7 days
     const expiresAt = new Date(Date.now() + expiresIn * 1000);
+
+    console.log("[dev-bypass] Setting session cookies");
 
     // Set access token cookie
     response.cookies.set({
@@ -263,8 +261,22 @@ export async function POST(request: NextRequest) {
       path: "/",
       expires: expiresAt,
       sameSite: "lax",
+      httpOnly: false,
     });
 
+    // Set refresh token cookie
+    if (refreshToken) {
+      response.cookies.set({
+        name: "sb-refresh-token",
+        value: refreshToken,
+        path: "/",
+        expires: expiresAt,
+        sameSite: "lax",
+        httpOnly: false,
+      });
+    }
+
+    console.log("[dev-bypass] Ready to redirect to:", "/owner/gateway");
     return response;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
