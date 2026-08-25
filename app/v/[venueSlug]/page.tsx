@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/auth/guards";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { resolveUserAuthContext } from "@/lib/auth/canonical-resolver";
 
 /**
@@ -11,6 +12,9 @@ import { resolveUserAuthContext } from "@/lib/auth/canonical-resolver";
  * 1. Unauthenticated → redirect to W&W login (/auth/login)
  * 2. Authenticated but unauthorized → redirect to /no-access
  * 3. Authorized → redirect to role-specific venue module
+ *
+ * Uses requireUser() as the single canonical auth gate (handles dev bypass).
+ * Uses createServiceRoleClient() for data queries (bypasses RLS).
  */
 export default async function VenueRootPage({
   params,
@@ -19,32 +23,14 @@ export default async function VenueRootPage({
 }) {
   const { venueSlug } = await params;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Step 1: Canonical auth gate (handles real auth + dev bypass)
+  const user = await requireUser();
+  const userId = user.id;
 
-  // Dev bypass: allow access if auth cookies present in dev mode
-  let userId = user?.id;
-  if (!userId && process.env.NODE_ENV === "development") {
-    const { cookies } = await import("next/headers");
-    const cookieStore = await cookies();
-    const cookieStr = cookieStore.toString();
-    if (cookieStr.includes("sb-") && cookieStr.includes("auth-token")) {
-      userId = "dev-user-bypass";
-    }
-  }
-
-  // Rule 1: Unauthenticated users go to W&W login
-  if (!userId) {
-    redirect("/auth/login");
-  }
-
-  // Get user's authorization context
+  // Step 2: Get user's authorization context
   const context = await resolveUserAuthContext(userId);
 
   if (!context) {
-    // No auth context = invalid user
     redirect("/auth/login");
   }
 
@@ -53,8 +39,9 @@ export default async function VenueRootPage({
     redirect("/auth/suspended");
   }
 
-  // Get the venue ID
-  const { data: venue } = await supabase
+  // Step 3: Get the venue ID using service role (bypasses RLS)
+  const serviceRole = createServiceRoleClient();
+  const { data: venue } = await serviceRole
     .from("venues")
     .select("id")
     .eq("slug", venueSlug)
@@ -64,7 +51,7 @@ export default async function VenueRootPage({
     redirect("/no-access");
   }
 
-  // Check authorization
+  // Step 4: Check authorization
   const isAuthorized =
     context.isPlatformOwner ||
     context.venueIds.includes(venue.id) ||
@@ -75,7 +62,7 @@ export default async function VenueRootPage({
       );
     });
 
-  // Rule 2b: Unauthorized users go to /no-access (not venue login)
+  // Rule 2b: Unauthorized users go to /no-access
   if (!isAuthorized) {
     redirect("/no-access");
   }
@@ -83,7 +70,6 @@ export default async function VenueRootPage({
   // Rule 3: Authorized users go to their role-specific destination
   const role = context.venueRoles[venue.id];
 
-  // Map role to destination
   const roleDestinationMap: Record<string, string> = {
     general_manager: `/v/${venueSlug}/command`,
     operations_manager: `/v/${venueSlug}/command`,

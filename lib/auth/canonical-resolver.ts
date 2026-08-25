@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 export interface UserAuthContext {
   userId: string;
@@ -67,7 +67,7 @@ export async function resolveUserAuthContext(
     };
   }
 
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
 
   // 1. Get user profile
   const { data: profile } = await supabase
@@ -197,7 +197,7 @@ async function calculatePermissions(
     ];
   }
 
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
   const permissions = new Set<string>();
 
   // Get permissions from all active role memberships
@@ -438,7 +438,7 @@ async function getRoleSpecificDestination(
   const context = await resolveUserAuthContext(userId);
   if (!context) return `/v/${venueSlug}/command`;
 
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
 
   // Get venue ID from slug
   const { data: venue } = await supabase
@@ -471,7 +471,7 @@ async function getRoleSpecificDestination(
  * Helper functions to fetch venue information
  */
 async function getAllVenueSlugs(): Promise<string[]> {
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
   const { data } = await supabase
     .from("venues")
     .select("slug")
@@ -484,7 +484,7 @@ async function getVenueSlugsForOrganizations(
 ): Promise<string[]> {
   if (organizationIds.length === 0) return [];
 
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
   const { data } = await supabase
     .from("venues")
     .select("slug")
@@ -495,7 +495,7 @@ async function getVenueSlugsForOrganizations(
 }
 
 async function getVenueSlugsForUser(userId: string): Promise<string[]> {
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
 
   const { data: venueMemberships } = await supabase
     .from("venue_memberships")

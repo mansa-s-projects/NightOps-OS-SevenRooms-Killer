@@ -9,7 +9,7 @@ export const GROUP_BRAND = {
   name: "W&W Lounge Facilities Management LLC",
   shortName: "W&W",
   primaryLogo: "/W_W/w-w-logo.webp", // safe variant without literal '&' in filename
-  markLogo: "/logos/extracted-logos/03-gold-monogram.png",
+  markLogo: "/logos/Main/ww-logo-transparent-3d.png",
   accent: "#d8aa55",
   poweredBy: "Powered by NightOps OS",
 } as const;
