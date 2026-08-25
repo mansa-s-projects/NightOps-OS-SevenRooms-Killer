@@ -18,12 +18,16 @@ async function verifyVenueAccess(venueIdOrSlug: string) {
 
   const supabase = createServiceRoleClient();
 
-  // Look up venue details
-  const { data: venue, error: venueErr } = await supabase
+  // Look up venue details safely (avoiding casting invalid UUID strings in Postgres .or() filters)
+  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(venueIdOrSlug);
+  const query = supabase
     .from("venues")
-    .select("id, organization_id, slug")
-    .or(`id.eq.${venueIdOrSlug},slug.eq.${venueIdOrSlug}`)
-    .single();
+    .select("id, organization_id, slug");
+
+  const { data: venue, error: venueErr } = await (isUUID
+    ? query.eq("id", venueIdOrSlug)
+    : query.eq("slug", venueIdOrSlug)
+  ).single();
 
   if (venueErr || !venue) {
     throw new Error(`Unauthorized: Venue not found or inaccessible (${venueIdOrSlug})`);
