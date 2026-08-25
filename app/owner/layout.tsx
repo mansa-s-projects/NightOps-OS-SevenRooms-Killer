@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser, requireOrganizationMembership } from "@/lib/auth/guards";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 /**
  * Owner layout: server-side auth guard wrapper.
@@ -16,8 +16,8 @@ export default async function OwnerLayout({
 
   // Guard: require organization membership (W&W)
   // Look up the real W&W organization ID from the database
-  const supabase = await createClient();
-  const { data: organization, error } = await supabase
+  const serviceRole = createServiceRoleClient();
+  const { data: organization, error } = await serviceRole
     .from("organizations")
     .select("id")
     .eq("slug", "w-and-w")
