@@ -198,8 +198,8 @@ export function LoginForm() {
             {loading ? "Authenticating..." : "Enter Portal"}
           </button>
 
-          {/* Dev Bypass (when enabled via NEXT_PUBLIC_DISABLE_AUTH_GATE) */}
-          {process.env.NEXT_PUBLIC_DISABLE_AUTH_GATE === "true" && (
+          {/* Dev Bypass (only in development or preview) */}
+          {(process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_ENABLE_DEV_BYPASS === "true") && (
             <button
               type="button"
               onClick={async () => {

@@ -12,10 +12,13 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
  * Only works when NODE_ENV=development or DISABLE_AUTH_GATE=true
  */
 export async function POST(request: NextRequest) {
-  // Security: Only allow in development
-  if (process.env.NODE_ENV !== "development" && process.env.DISABLE_AUTH_GATE !== "true") {
+  // Security: Only allow in development or Vercel preview
+  const isLocal = process.env.NODE_ENV === "development";
+  const isPreview = process.env.VERCEL_ENV === "preview";
+
+  if (!isLocal && !isPreview) {
     return NextResponse.json(
-      { error: "Dev bypass only available in development mode" },
+      { error: "Dev bypass only available in development or preview" },
       { status: 403 }
     );
   }
@@ -310,7 +313,7 @@ export async function POST(request: NextRequest) {
         // Include helpful debugging info
         checks: {
           nodeEnv: process.env.NODE_ENV,
-          disableAuthGate: process.env.DISABLE_AUTH_GATE,
+          vercelEnv: process.env.VERCEL_ENV,
           hasServiceRoleKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
           hasSupabaseUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
         },
@@ -325,9 +328,13 @@ export async function POST(request: NextRequest) {
  * GET: Show dev bypass status and instructions
  */
 export async function GET() {
-  if (process.env.NODE_ENV !== "development" && process.env.DISABLE_AUTH_GATE !== "true") {
+  // Security: Only allow in development or Vercel preview
+  const isLocal = process.env.NODE_ENV === "development";
+  const isPreview = process.env.VERCEL_ENV === "preview";
+
+  if (!isLocal && !isPreview) {
     return NextResponse.json(
-      { error: "Dev bypass only available in development mode" },
+      { error: "Dev bypass only available in development or preview" },
       { status: 403 }
     );
   }
