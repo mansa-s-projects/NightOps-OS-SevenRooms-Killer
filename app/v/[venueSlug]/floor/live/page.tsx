@@ -50,6 +50,13 @@ export default function LiveFloorPage() {
   const [error, setError] = useState("");
   const canvasRef = useRef<HTMLDivElement>(null);
 
+  // Pan and Zoom camera states for mobile viewports
+  const [zoomScale, setZoomScale] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+  const [isPanning, setIsPanning] = useState(false);
+  const startPan = useRef({ x: 0, y: 0 });
+
   const [isEditMode, setIsEditMode] = useState(false);
   const [designForm, setDesignForm] = useState({
     displayName: "",
@@ -60,6 +67,82 @@ export default function LiveFloorPage() {
 
   const tables = floorPlan?.objects?.filter((obj: any) => obj.objectType === "table") || [];
   const zones = floorPlan?.objects?.filter((obj: any) => obj.objectType === "zone") || [];
+
+  // fitFloor fits the floor plan bounding box to the container dimensions
+  const fitFloor = useCallback(() => {
+    if (!floorPlan?.objects || floorPlan.objects.length === 0) return;
+    
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    
+    floorPlan.objects.forEach((obj: any) => {
+      minX = Math.min(minX, obj.positionX);
+      maxX = Math.max(maxX, obj.positionX + obj.width);
+      minY = Math.min(minY, obj.positionY);
+      maxY = Math.max(maxY, obj.positionY + obj.height);
+    });
+    
+    const floorW = maxX - minX;
+    const floorH = maxY - minY;
+    
+    const containerW = canvasRef.current ? canvasRef.current.clientWidth : window.innerWidth;
+    const containerH = canvasRef.current ? canvasRef.current.clientHeight : window.innerHeight - 200;
+    
+    const scaleX = (containerW - 40) / (floorW || 1);
+    const scaleY = (containerH - 40) / (floorH || 1);
+    
+    const newScale = Math.max(0.2, Math.min(1.5, Math.min(scaleX, scaleY)));
+    setZoomScale(newScale);
+    
+    // Center the floor layout
+    const centerOffsetX = (containerW - floorW * newScale) / 2;
+    const centerOffsetY = (containerH - floorH * newScale) / 2;
+    setPanX(centerOffsetX / newScale - minX);
+    setPanY(centerOffsetY / newScale - minY);
+  }, [floorPlan]);
+
+  // Handle auto-fit on load
+  useEffect(() => {
+    if (floorPlan) {
+      const t = setTimeout(fitFloor, 100);
+      return () => clearTimeout(t);
+    }
+  }, [floorPlan, fitFloor]);
+
+  // Pan handlers
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (isEditMode) return;
+    setIsPanning(true);
+    startPan.current = { x: e.clientX - panX * zoomScale, y: e.clientY - panY * zoomScale };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isPanning) return;
+    const newPanX = (e.clientX - startPan.current.x) / zoomScale;
+    const newPanY = (e.clientY - startPan.current.y) / zoomScale;
+    setPanX(newPanX);
+    setPanY(newPanY);
+  };
+
+  const handleMouseUp = () => {
+    setIsPanning(false);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (isEditMode || e.touches.length > 1) return;
+    setIsPanning(true);
+    const touch = e.touches[0];
+    startPan.current = { x: touch.clientX - panX * zoomScale, y: touch.clientY - panY * zoomScale };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isPanning || e.touches.length > 1) return;
+    const touch = e.touches[0];
+    const newPanX = (touch.clientX - startPan.current.x) / zoomScale;
+    const newPanY = (touch.clientY - startPan.current.y) / zoomScale;
+    setPanX(newPanX);
+    setPanY(newPanY);
+  };
 
   // Load floor and table data
   useEffect(() => {
@@ -328,28 +411,72 @@ export default function LiveFloorPage() {
             {/* Canvas */}
             <div
               ref={canvasRef}
-              className="flex-1 relative bg-[#151515] overflow-hidden"
+              className={`flex-1 relative bg-[#151515] overflow-hidden ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleMouseUp}
               style={{
                 backgroundImage: "radial-gradient(#333 0.5px, transparent 0.5px)",
-                backgroundSize: "20px 20px",
+                backgroundSize: `${20 * zoomScale}px ${20 * zoomScale}px`,
+                backgroundPosition: `${panX * zoomScale}px ${panY * zoomScale}px`,
               }}
             >
-              {/* Zones background */}
-              {zones.map((zone: any) => (
-                <div
-                  key={zone.id}
-                  className="absolute border-2 border-dashed opacity-30 pointer-events-none"
-                  style={{
-                    left: `${zone.positionX}px`,
-                    top: `${zone.positionY}px`,
-                    width: `${zone.width}px`,
-                    height: `${zone.height}px`,
-                    borderColor: zone.properties?.color || "#666",
-                  }}
+              {/* Floating Camera Controls for Mobile & Desktop Fit */}
+              <div className="absolute right-4 top-4 z-20 flex flex-col gap-2 pointer-events-auto">
+                <button
+                  onClick={() => setZoomScale(z => Math.min(2.0, z + 0.15))}
+                  className="w-10 h-10 rounded-xl bg-black/85 border border-white/10 flex items-center justify-center text-white text-lg font-bold hover:bg-[#222] transition-colors"
                 >
-                  <div className="text-xs text-gray-600 p-1">{zone.displayName}</div>
-                </div>
-              ))}
+                  ＋
+                </button>
+                <button
+                  onClick={() => setZoomScale(z => Math.max(0.15, z - 0.15))}
+                  className="w-10 h-10 rounded-xl bg-black/85 border border-white/10 flex items-center justify-center text-white text-lg font-bold hover:bg-[#222] transition-colors"
+                >
+                  －
+                </button>
+                <button
+                  onClick={fitFloor}
+                  className="w-10 h-10 rounded-xl bg-black/85 border border-white/10 flex items-center justify-center text-white text-[10px] font-bold hover:bg-[#222] transition-colors uppercase tracking-wider"
+                  title="Fit Floor"
+                >
+                  FIT
+                </button>
+              </div>
+
+              {/* Transform Wrapper for panning & zooming */}
+              <div
+                style={{
+                  transform: `scale(${zoomScale}) translate(${panX}px, ${panY}px)`,
+                  transformOrigin: "top left",
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  pointerEvents: "none",
+                }}
+              >
+                <div style={{ pointerEvents: "auto", width: "100%", height: "100%", position: "relative" }}>
+                  {/* Zones background */}
+                  {zones.map((zone: any) => (
+                    <div
+                      key={zone.id}
+                      className="absolute border-2 border-dashed opacity-30 pointer-events-none"
+                      style={{
+                        left: `${zone.positionX}px`,
+                        top: `${zone.positionY}px`,
+                        width: `${zone.width}px`,
+                        height: `${zone.height}px`,
+                        borderColor: zone.properties?.color || "#666",
+                      }}
+                    >
+                      <div className="text-xs text-gray-600 p-1">{zone.displayName}</div>
+                    </div>
+                  ))}
 
               {/* Render Tables */}
               {tables.map((table: any) => {
@@ -427,6 +554,8 @@ export default function LiveFloorPage() {
                   </div>
                 );
               })}
+                </div>
+              </div>
             </div>
           </div>
 

@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
+import { getDashboardDataAction } from "@/lib/actions/db";
 
 /* ─────────── Types ─────────── */
 interface DashboardData {
@@ -23,6 +24,11 @@ interface DashboardData {
   recentStaff: { id: string; full_name: string; role: string; status: string }[];
   recentApprovals: { id: string; title: string; requested_by: string; created_at: string }[];
   recentIncidents: { id: string; title: string; severity: string; location: string; created_at: string }[];
+  reservationsError?: string | null;
+  tablesError?: string | null;
+  staffError?: string | null;
+  approvalsError?: string | null;
+  incidentsError?: string | null;
 }
 
 const INITIAL: DashboardData = {
@@ -32,13 +38,18 @@ const INITIAL: DashboardData = {
   staffScheduled: 0, staffCheckedIn: 0,
   pendingApprovals: 0, openIncidents: 0,
   recentReservations: [], recentStaff: [], recentApprovals: [], recentIncidents: [],
+  reservationsError: null,
+  tablesError: null,
+  staffError: null,
+  approvalsError: null,
+  incidentsError: null,
 };
 
 /* ─────────── Shared Card Component ─────────── */
 function MetricCard({
-  label, value, subtitle, icon, href, color = "#d8aa55",
+  label, value, subtitle, icon, href, color = "#d8aa55", error,
 }: {
-  label: string; value: string; subtitle?: string; icon: string; href?: string; color?: string;
+  label: string; value: string; subtitle?: string; icon: string; href?: string; color?: string; error?: string | null;
 }) {
   const content = (
     <div
@@ -50,8 +61,14 @@ function MetricCard({
         <span className="text-lg">{icon}</span>
       </div>
       <div className="mt-2">
-        <span className="text-2xl font-bold text-white" style={{ color }}>{value}</span>
-        {subtitle && <p className="mt-0.5 text-[12px] text-[#788080]">{subtitle}</p>}
+        {error ? (
+          <span className="text-sm font-semibold text-red-500 flex items-center gap-1" title={error}>
+            ⚠ LOAD ERROR
+          </span>
+        ) : (
+          <span className="text-2xl font-bold text-white" style={{ color }}>{value}</span>
+        )}
+        {subtitle && !error && <p className="mt-0.5 text-[12px] text-[#788080]">{subtitle}</p>}
       </div>
     </div>
   );
@@ -176,107 +193,62 @@ export default function VenueCommandPage() {
       const orgId = venueRow.organization_id;
       const today = new Date().toISOString().split("T")[0];
 
-      // ── Reservations today ──
-      let reservationsToday = 0, guestsExpected = 0, guestsCheckedIn = 0;
-      let recentReservations: any[] = [];
-      try {
-        const { data: resData } = await (supabase as any)
-          .from("reservations")
-          .select("id, guest_name, party_size, reservation_time, status, guest_count")
-          .gte("arrival_at", `${today}T00:00:00`)
-          .lte("arrival_at", `${today}T23:59:59`)
-          .order("reservation_time", { ascending: true });
+      // Fetch all metrics securely on the server via Server Action
+      const dashboard = await getDashboardDataAction(venueSlug);
 
-        if (resData) {
-          reservationsToday = resData.length;
-          guestsExpected = resData.reduce((s: number, r: any) => s + (r.party_size || r.guest_count || 0), 0);
-          guestsCheckedIn = resData.filter((r: any) => ["arrived", "seated"].includes(r.status)).length;
-          recentReservations = resData.slice(0, 8);
-        }
-      } catch { /* table may not exist */ }
+      // Map reservations data
+      const reservationsToday = dashboard.reservations.length;
+      const guestsExpected = dashboard.reservations.reduce((s: number, r: any) => s + (r.party_size || r.guest_count || 0), 0);
+      const guestsCheckedIn = dashboard.reservations.filter((r: any) => ["arrived", "seated"].includes(r.status)).length;
+      const recentReservations = dashboard.reservations.slice(0, 8);
 
-      // ── Floor tables ──
-      let tablesOccupied = 0, tablesTotal = 0;
-      try {
-        const { data: tablesData, count } = await (supabase as any)
-          .from("floor_tables")
-          .select("id, status", { count: "exact" })
-          .eq("venue_id", venueId);
+      // Map tables data
+      const tablesTotal = dashboard.tables.length;
+      const tablesOccupied = dashboard.tables.filter((t: any) =>
+        ["reserved", "seated", "occupied"].includes(t.status)
+      ).length;
 
-        if (tablesData) {
-          tablesTotal = tablesData.length;
-          tablesOccupied = tablesData.filter((t: any) =>
-            ["reserved", "seated", "occupied"].includes(t.status)
-          ).length;
-        }
-      } catch { /* table may not exist */ }
+      // Map staff shifts data
+      const staffScheduled = dashboard.shifts.length;
+      const staffCheckedIn = dashboard.shifts.filter((s: any) => s.status === "checked_in").length;
+      const recentStaff = dashboard.shifts.slice(0, 5).map((s: any) => ({
+        id: s.id,
+        full_name: s.staff_profiles?.full_name || "Unknown",
+        role: s.staff_profiles?.employment_type || "",
+        status: s.status,
+      }));
 
-      // ── Staff ──
-      let staffScheduled = 0, staffCheckedIn = 0;
-      let recentStaff: any[] = [];
-      try {
-        const { data: shiftsData } = await (supabase as any)
-          .from("shifts")
-          .select("id, staff_id, staff_profiles(full_name, employment_type), status")
-          .eq("venue_id", venueId)
-          .eq("shift_date", today);
+      // Map approvals data
+      const pendingApprovals = dashboard.approvals.length;
+      const recentApprovals = dashboard.approvals;
 
-        if (shiftsData) {
-          staffScheduled = shiftsData.length;
-          staffCheckedIn = shiftsData.filter((s: any) => s.status === "checked_in").length;
-          recentStaff = shiftsData.slice(0, 5).map((s: any) => ({
-            id: s.id,
-            full_name: s.staff_profiles?.full_name || "Unknown",
-            role: s.staff_profiles?.employment_type || "",
-            status: s.status,
-          }));
-        }
-      } catch { /* table may not exist */ }
-
-      // ── Approvals ──
-      let pendingApprovals = 0;
-      let recentApprovals: any[] = [];
-      try {
-        const { data: approvalData } = await (supabase as any)
-          .from("approval_requests")
-          .select("id, title, requested_by, created_at, status")
-          .eq("venue_id", venueId)
-          .eq("status", "pending")
-          .order("created_at", { ascending: false })
-          .limit(5);
-
-        if (approvalData) {
-          pendingApprovals = approvalData.length;
-          recentApprovals = approvalData;
-        }
-      } catch { /* table may not exist */ }
-
-      // ── Incidents ──
-      let openIncidents = 0;
-      let recentIncidents: any[] = [];
-      try {
-        const { data: incidentData } = await (supabase as any)
-          .from("incidents")
-          .select("id, title, severity, location, created_at, status")
-          .eq("venue_id", venueId)
-          .eq("status", "open")
-          .order("created_at", { ascending: false })
-          .limit(5);
-
-        if (incidentData) {
-          openIncidents = incidentData.length;
-          recentIncidents = incidentData;
-        }
-      } catch { /* table may not exist */ }
+      // Map incidents data
+      const openIncidents = dashboard.incidents.length;
+      const recentIncidents = dashboard.incidents;
 
       setData({
-        venueName: venueRow.name, venueSlug: venueRow.slug,
-        venueId, orgId,
-        reservationsToday, guestsExpected, guestsCheckedIn,
-        tablesOccupied, tablesTotal,
-        staffScheduled, staffCheckedIn,
-        pendingApprovals, openIncidents,
-        recentReservations, recentStaff, recentApprovals, recentIncidents,
+        venueName: venueRow.name,
+        venueSlug: venueRow.slug,
+        venueId,
+        orgId,
+        reservationsToday,
+        guestsExpected,
+        guestsCheckedIn,
+        tablesOccupied,
+        tablesTotal,
+        staffScheduled,
+        staffCheckedIn,
+        pendingApprovals,
+        openIncidents,
+        recentReservations,
+        recentStaff,
+        recentApprovals,
+        recentIncidents,
+        reservationsError: dashboard.reservationsError,
+        tablesError: dashboard.tablesError,
+        staffError: dashboard.shiftsError,
+        approvalsError: dashboard.approvalsError,
+        incidentsError: dashboard.incidentsError,
       });
 
       setLastRefreshed(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }));
@@ -349,12 +321,12 @@ export default function VenueCommandPage() {
         <>
           {/* ── Primary Metrics ── */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            <MetricCard label="Tonight's Reservations" value={String(data.reservationsToday)} icon="◇" href={`/v/${venueSlug}/reservations`} />
-            <MetricCard label="Expected Guests" value={String(data.guestsExpected)} icon="◉" />
-            <MetricCard label="Checked In" value={String(data.guestsCheckedIn)} icon="✓" color={data.guestsCheckedIn > 0 ? "#57c98a" : "#d8aa55"} />
-            <MetricCard label="Tables" value={`${data.tablesOccupied}/${data.tablesTotal}`} subtitle={data.tablesTotal > 0 ? `${Math.round(data.tablesOccupied / data.tablesTotal * 100)}% occupied` : "No floor plan"} icon="▦" href={`/v/${venueSlug}/floor/live`} />
-            <MetricCard label="Staff" value={`${data.staffCheckedIn}/${data.staffScheduled}`} subtitle={data.staffScheduled > 0 ? `${Math.round(data.staffCheckedIn / data.staffScheduled * 100)}% checked in` : "No shifts today"} icon="♙" href={`/v/${venueSlug}/staff/attendance`} />
-            <MetricCard label="Approvals" value={String(data.pendingApprovals)} subtitle={data.openIncidents > 0 ? `${data.openIncidents} open incident${data.openIncidents > 1 ? "s" : ""}` : undefined} icon="△" color={data.pendingApprovals + data.openIncidents > 0 ? "#f59e0b" : "#d8aa55"} href={`/v/${venueSlug}/approvals`} />
+            <MetricCard label="Tonight's Reservations" value={String(data.reservationsToday)} icon="◇" href={`/v/${venueSlug}/reservations`} error={data.reservationsError} />
+            <MetricCard label="Expected Guests" value={String(data.guestsExpected)} icon="◉" error={data.reservationsError} />
+            <MetricCard label="Checked In" value={String(data.guestsCheckedIn)} icon="✓" color={data.guestsCheckedIn > 0 ? "#57c98a" : "#d8aa55"} error={data.reservationsError} />
+            <MetricCard label="Tables" value={`${data.tablesOccupied}/${data.tablesTotal}`} subtitle={data.tablesTotal > 0 ? `${Math.round(data.tablesOccupied / data.tablesTotal * 100)}% occupied` : "No floor plan"} icon="▦" href={`/v/${venueSlug}/floor/live`} error={data.tablesError} />
+            <MetricCard label="Staff" value={`${data.staffCheckedIn}/${data.staffScheduled}`} subtitle={data.staffScheduled > 0 ? `${Math.round(data.staffCheckedIn / data.staffScheduled * 100)}% checked in` : "No shifts today"} icon="♙" href={`/v/${venueSlug}/staff/attendance`} error={data.staffError} />
+            <MetricCard label="Approvals" value={String(data.pendingApprovals)} subtitle={data.openIncidents > 0 ? `${data.openIncidents} open incident${data.openIncidents > 1 ? "s" : ""}` : undefined} icon="△" color={data.pendingApprovals + data.openIncidents > 0 ? "#f59e0b" : "#d8aa55"} href={`/v/${venueSlug}/approvals`} error={data.approvalsError || data.incidentsError} />
           </div>
 
           {/* ── Main Operations Grid ── */}

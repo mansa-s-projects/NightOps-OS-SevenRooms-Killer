@@ -156,7 +156,7 @@ export function CommandHeader({
         }
 
         @media (max-width: 768px) {
-          .ch { padding: 12px 16px; flex-wrap: wrap; }
+          .ch { padding: 12px 16px 12px 64px; flex-wrap: wrap; }
           .ch-title { font-size: 16px; }
           .ch-search { min-width: 140px; }
           .ch-primary { display: none; }
