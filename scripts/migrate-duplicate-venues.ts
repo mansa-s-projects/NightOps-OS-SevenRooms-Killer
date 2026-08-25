@@ -92,10 +92,11 @@ async function main() {
 
   console.log(`✓ Canonical ORA has ${canonicalFloorTables} floor tables`);
 
-  const { count: legacyFloorTables } = await supabase
+  const { count: legacyFloorTablesRaw } = await supabase
     .from("floor_tables")
     .select("*", { count: "exact", head: true })
     .eq("venue_id", LEGACY_ORA_ID);
+  const legacyFloorTables = legacyFloorTablesRaw || 0;
 
   console.log(`✓ Legacy ORA has ${legacyFloorTables} floor tables to migrate`);
 
@@ -314,7 +315,7 @@ async function main() {
 
     if (
       supervisorMembership?.organization_id === CANONICAL_ORG_ID &&
-      supervisorMembership?.roles?.key === "organization_owner"
+      (supervisorMembership?.roles as any)?.key === "organization_owner"
     ) {
       console.log(`✓ Supervisor on canonical org (organization_owner)`);
     } else {
@@ -405,7 +406,7 @@ async function auditLegacyOrganization(): Promise<string> {
       `\n⚠️  SUPERVISOR FOUND ON LEGACY ORG:`
     );
     audit.push(`   ID: ${supervisorMem.user_id}`);
-    audit.push(`   Email: ${supervisorMem.profiles?.email}`);
+    audit.push(`   Email: ${(supervisorMem.profiles as any)?.email}`);
     audit.push(`   Action: Will be migrated to canonical org`);
   }
 

@@ -198,8 +198,8 @@ async function main() {
     .from("profiles")
     .upsert({
       id: supervisorId,
-      email: supervisor.email,
-      display_name: supervisor.email.split("@")[0],
+      email: supervisor.email || "",
+      display_name: (supervisor.email || "").split("@")[0],
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });

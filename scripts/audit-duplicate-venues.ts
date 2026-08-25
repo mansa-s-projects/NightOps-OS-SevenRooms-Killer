@@ -107,7 +107,7 @@ async function main() {
     "promoter_assignments",
   ];
 
-  const results: Record<string, any> = {
+  const results: { canonical: Record<string, number>; legacy: Record<string, number> } = {
     canonical: {},
     legacy: {},
   };

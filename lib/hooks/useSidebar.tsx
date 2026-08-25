@@ -32,10 +32,14 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const venueSlug = (params?.venueSlug as string) || "ora";
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("sidebar-collapsed") === "true";
+    }
+    return false;
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [activeRoute, setActiveRoute] = useState("");
 
   // Detect mobile breakpoint (768px)
   useEffect(() => {
@@ -47,37 +51,32 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     };
 
     checkMobile();
-    const timer = window.addEventListener("resize", checkMobile);
+    window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
-  // Load sidebar state from localStorage
-  useEffect(() => {
-    const stored = localStorage.getItem("sidebar-collapsed");
-    if (stored === "true") setCollapsed(true);
-  }, []);
+  // Track active route directly during render (derived state)
+  const activeRoute = pathname.split("/").slice(3).join("/") || "command";
 
-  // Track active route
-  useEffect(() => {
-    const route = pathname.split("/").slice(3).join("/") || "command";
-    setActiveRoute(route);
-  }, [pathname]);
+  // Close mobile drawer on route change by adjusting state in render
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setMobileOpen(false);
+  }
 
   const toggleCollapse = useCallback(() => {
     setCollapsed((c) => {
       const next = !c;
-      localStorage.setItem("sidebar-collapsed", String(next));
+      if (typeof window !== "undefined") {
+        localStorage.setItem("sidebar-collapsed", String(next));
+      }
       return next;
     });
   }, []);
 
   const closeMobile = useCallback(() => setMobileOpen(false), []);
   const openMobile = useCallback(() => setMobileOpen(true), []);
-
-  // Close mobile drawer on route change
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   const value = useMemo(
     () => ({
@@ -89,7 +88,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       toggleCollapse: isMobile ? openMobile : toggleCollapse,
       closeMobile,
       openMobile,
-      setActiveRoute,
+      setActiveRoute: () => {},
     }),
     [collapsed, mobileOpen, venueSlug, isMobile, activeRoute, toggleCollapse, closeMobile, openMobile]
   );

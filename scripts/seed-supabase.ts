@@ -34,7 +34,7 @@ if (!supabaseUrl || !serviceRoleKey) {
 async function main() {
   console.log("🌱 Seeding Supabase from supabase/seed.sql\n");
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+  const supabase = createClient(supabaseUrl!, serviceRoleKey!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ExpandableNavGroup } from "./ExpandableNavGroup";
 import { staffNavChildren } from "./StaffSubNav";
 import { floorNavChildren } from "./FloorSubNav";
@@ -71,6 +71,7 @@ function getRouteMatch(pathname: string, venue: string, item: NavItem): "active"
 
 export function CommandSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { collapsed, mobileOpen, toggleCollapse, closeMobile, venueSlug } = useSidebar();
   const brand = getVenueBrand(venueSlug);
   const replaceVenueSlug = (href: string) => href.replace("[venueSlug]", venueSlug);
@@ -91,10 +92,24 @@ export function CommandSidebar() {
 
       <div className="sb-venue">
         <span className="sb-eyebrow">ACTIVE COMMAND</span>
-        <select value={venueSlug} onChange={() => {}} aria-label="Select venue" className="sb-venue-select">
+        <select
+          value={venueSlug}
+          onChange={(e) => {
+            const nextVenue = e.target.value;
+            const parts = pathname.split("/");
+            if (parts[1] === "v" && parts[2] === venueSlug) {
+              parts[2] = nextVenue;
+              router.push(parts.join("/"));
+            } else {
+              router.push(`/v/${nextVenue}/command`);
+            }
+          }}
+          aria-label="Select venue"
+          className="sb-venue-select"
+        >
           <option value="ora">ORA Club Dubai</option>
-          <option value="avenue" disabled>Avenue Club — Coming soon</option>
-          <option value="black-tape" disabled>Black Tape — Coming soon</option>
+          <option value="avenue">Avenue Club Dubai</option>
+          <option value="black-tape">Black Tape Dubai</option>
         </select>
         <div className="sb-live">
           <i /> LIVE · ORA OPEN
