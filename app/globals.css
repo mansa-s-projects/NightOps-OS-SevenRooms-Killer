@@ -1543,10 +1543,18 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
 
 /* ===== LARGE MOBILE (481-768) ===== */
 @media (max-width: 768px) {
+  /* Allow natural scrolling on mobile */
   html, body {
     width: 100%;
-    height: 100%;
-    overflow: hidden;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* Responsive adjustments for other generic auth card wrappers (forgot-password, reset-password, etc.) */
+  .min-h-screen > .max-w-md {
+    padding: 24px 16px !important;
+    margin: 16px !important;
+    width: calc(100% - 32px) !important;
   }
 
   .luxury-login-page {
@@ -1571,8 +1579,8 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
     position: relative;
     z-index: 10;
     grid-template-columns: 1fr;
-    gap: 48px;
-    padding: 48px 24px;
+    gap: 32px;
+    padding: 32px 16px;
     width: 100%;
     max-width: 100%;
     align-content: start;
@@ -1587,27 +1595,33 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
   }
 
   .luxury-brand-content {
-    gap: 28px;
+    gap: 20px;
     align-items: center;
     text-align: center;
   }
 
   .luxury-brand-logo {
-    max-width: 200px;
+    max-width: 180px;
   }
 
+  /* Hide the large desktop marketing copy on mobile layouts */
   .luxury-headline {
-    font-size: 28px;
-    line-height: 1.3;
+    display: none;
   }
 
   .luxury-supporting {
-    font-size: 14px;
+    font-size: 13px;
+    color: #8a8a80;
   }
 
   .luxury-form-section {
     width: 100%;
     max-width: 100%;
+  }
+
+  .luxury-form-options {
+    flex-wrap: wrap;
+    gap: 12px;
   }
 
   .luxury-login-card {
