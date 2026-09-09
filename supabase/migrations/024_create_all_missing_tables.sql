@@ -611,7 +611,14 @@ DO $$ DECLARE
 BEGIN
   FOREACH t IN ARRAY tables LOOP
     EXECUTE 'ALTER TABLE public.' || t || ' ENABLE ROW LEVEL SECURITY';
-    EXECUTE 'CREATE POLICY ' || t || '_select ON public.' || t || ' FOR SELECT USING (true)';
+    -- Some of these tables already have a policy with this name from earlier
+    -- migrations (e.g. payments 007, notification_* / guest_communication_* 011).
+    -- Skip those instead of failing with a duplicate_object error.
+    BEGIN
+      EXECUTE 'CREATE POLICY ' || t || '_select ON public.' || t || ' FOR SELECT USING (true)';
+    EXCEPTION WHEN duplicate_object THEN
+      NULL; -- policy already exists from an earlier migration
+    END;
   END LOOP;
 END $$;
 

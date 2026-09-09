@@ -493,4 +493,645 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   return result;
 }
 
+// ── VENUE CONTEXT RESOLVER ──
+export async function resolveVenueContextAction(venueSlug: string) {
+  try {
+    const { venueId, organizationId } = await verifyVenueAccess(venueSlug);
+    return { success: true, venueId, organizationId };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+// ── ATTENDANCE ACTIONS ──
+export async function listAttendanceAction(
+  venueIdOrSlug: string,
+  filters: { dateFrom?: string; dateTo?: string } = {}
+) {
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+
+  let query = supabase
+    .from("attendance")
+    .select(`
+      id,
+      shift_id,
+      checked_in_at,
+      checked_out_at,
+      method,
+      late_minutes,
+      evidence,
+      shift:shift_id (
+        id,
+        staff_id,
+        starts_at,
+        ends_at,
+        section,
+        status,
+        venue_id,
+        staff_profiles:staff_id (
+          id,
+          employee_code,
+          department,
+          profile:profile_id (id, full_name, phone)
+        )
+      )
+    `);
+
+  if (filters.dateFrom) {
+    query = query.gte("checked_in_at", `${filters.dateFrom}T00:00:00`);
+  }
+  if (filters.dateTo) {
+    query = query.lte("checked_in_at", `${filters.dateTo}T23:59:59`);
+  }
+
+  const { data, error } = await query.order("checked_in_at", { ascending: false });
+  if (error) throw new Error(error.message);
+
+  // Map to align with frontend (flatten nested profiles)
+  const mapped = (data || []).map((item: any) => {
+    const shift = item.shift;
+    const staffProfile = shift?.staff_profiles;
+    const profile = staffProfile?.profile;
+    
+    return {
+      ...item,
+      shift: shift ? {
+        ...shift,
+        staff_profiles: staffProfile ? {
+          ...staffProfile,
+          full_name: profile?.full_name || "Unknown",
+        } : null
+      } : null
+    };
+  });
+
+  // Filter in JS by shift's venue_id since we need RLS-bypass secure filtering
+  return mapped.filter((item: any) => item.shift?.venue_id === venueId);
+}
+
+export async function listShiftsAction(
+  venueIdOrSlug: string,
+  dateFrom: string,
+  dateTo: string
+) {
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("shifts")
+    .select(`
+      id,
+      staff_id,
+      starts_at,
+      ends_at,
+      section,
+      staff_profiles:staff_id (
+        id,
+        profile:profile_id (full_name)
+      )
+    `)
+    .eq("organization_id", organizationId)
+    .eq("venue_id", venueId)
+    .gte("starts_at", `${dateFrom}T00:00:00`)
+    .lte("starts_at", `${dateTo}T23:59:59`)
+    .order("starts_at", { ascending: true });
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((s: any) => ({
+    id: s.id,
+    staff_id: s.staff_id,
+    starts_at: s.starts_at,
+    ends_at: s.ends_at,
+    section: s.section,
+    staff_name: s.staff_profiles?.profile?.full_name || "Unknown",
+  }));
+}
+
+// ── STAFF ACTIONS ──
+export async function listStaffProfilesAction(venueIdOrSlug: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("staff_profiles")
+    .select(`
+      id,
+      department,
+      job_title,
+      profile:profile_id (
+        full_name
+      )
+    `)
+    .eq("organization_id", organizationId);
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((s: any) => ({
+    id: s.id,
+    department: s.department,
+    job_title: s.job_title,
+    full_name: s.profile?.full_name || "Unknown",
+  }));
+}
+
+// ── TASKS ACTIONS ──
+export async function listTasksAction(venueIdOrSlug: string) {
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("staff_tasks")
+    .select(`
+      *,
+      staff_profiles:assigned_to (
+        id,
+        profile:profile_id (
+          full_name
+        )
+      )
+    `)
+    .eq("organization_id", organizationId)
+    .eq("venue_id", venueId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((t: any) => ({
+    ...t,
+    staff_name: t.staff_profiles?.profile?.full_name || "Unassigned",
+  }));
+}
+
+export async function createTaskAction(venueIdOrSlug: string, input: any) {
+  const { supabase, venueId, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  const record = {
+    ...input,
+    venue_id: venueId,
+    organization_id: organizationId,
+    assigned_by: user.id,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from("staff_tasks")
+    .insert([record])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateTaskStatusAction(venueIdOrSlug: string, taskId: string, status: string) {
+  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+
+  const updates: any = {
+    status,
+    updated_at: new Date().toISOString(),
+  };
+  if (status === "completed") {
+    updates.completed_at = new Date().toISOString();
+  } else {
+    updates.completed_at = null;
+  }
+
+  const { data, error } = await supabase
+    .from("staff_tasks")
+    .update(updates)
+    .eq("id", taskId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ── PAYROLL ACTIONS ──
+export async function listPayrollPeriodsAction(venueIdOrSlug: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("payroll_periods")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .order("start_date", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function listPayrollInputsAction(venueIdOrSlug: string, periodId: string) {
+  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("payroll_inputs")
+    .select(`
+      *,
+      staff_profiles:staff_id (
+        id,
+        department,
+        profile:profile_id (
+          full_name
+        )
+      )
+    `)
+    .eq("payroll_period_id", periodId);
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((item: any) => ({
+    ...item,
+    staff_name: item.staff_profiles?.profile?.full_name || "Unknown",
+    department: item.staff_profiles?.department || "",
+  }));
+}
+
+export async function createPayrollPeriodAction(venueIdOrSlug: string, start: string, end: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const record = {
+    organization_id: organizationId,
+    start_date: start,
+    end_date: end,
+    status: "open",
+    created_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from("payroll_periods")
+    .insert([record])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function lockPayrollPeriodAction(venueIdOrSlug: string, periodId: string) {
+  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("payroll_periods")
+    .update({ status: "locked" })
+    .eq("id", periodId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function upsertPayrollInputAction(venueIdOrSlug: string, input: any) {
+  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("payroll_inputs")
+    .upsert([input], { onConflict: "payroll_period_id,staff_id" })
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ── ASSETS ACTIONS ──
+export async function listAssetsAction(venueIdOrSlug: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("staff_assets")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (error.code === "42P01") return [];
+    throw new Error(error.message);
+  }
+  return data || [];
+}
+
+export async function listAssetAssignmentsAction(venueIdOrSlug: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("asset_assignments")
+    .select(`
+      *,
+      staff_profiles:staff_id (
+        id,
+        profile:profile_id (
+          full_name
+        )
+      ),
+      staff_assets:asset_id (
+        organization_id,
+        asset_type,
+        asset_code,
+        size
+      )
+    `)
+    .order("issued_at", { ascending: false });
+
+  if (error) {
+    if (error.code === "42P01") return [];
+    throw new Error(error.message);
+  }
+
+  // Filter organization context dynamically in JS
+  const filtered = (data || []).filter(
+    (item: any) => item.staff_assets?.organization_id === organizationId
+  );
+
+  return filtered.map((a: any) => ({
+    ...a,
+    staff_name: a.staff_profiles?.profile?.full_name || "Unknown",
+    asset_type: a.staff_assets?.asset_type || "—",
+    asset_code: a.staff_assets?.asset_code || "—",
+    size: a.staff_assets?.size || "—",
+  }));
+}
+
+export async function addAssetInventoryAction(venueIdOrSlug: string, input: any) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const record = {
+    ...input,
+    organization_id: organizationId,
+    created_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from("staff_assets")
+    .insert([record])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function issueAssetAction(venueIdOrSlug: string, input: any) {
+  const { supabase, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  const record = {
+    ...input,
+    issued_by: user.id,
+    issued_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from("asset_assignments")
+    .insert([record])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  // Update asset status
+  await supabase
+    .from("staff_assets")
+    .update({ status: "assigned" })
+    .eq("id", input.asset_id);
+
+  return data;
+}
+
+export async function returnAssetAction(
+  venueIdOrSlug: string,
+  assignmentId: string,
+  condition: string,
+  damageNotes?: string
+) {
+  const { supabase, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("asset_assignments")
+    .update({
+      returned_at: new Date().toISOString(),
+      returned_by: user.id,
+      condition_on_return: condition,
+      damage_notes: damageNotes || null,
+    })
+    .eq("id", assignmentId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  // Set asset status to available (or damaged if condition is bad)
+  const assetId = data.asset_id;
+  const newStatus = (condition === "damaged" || damageNotes) ? "damaged" : "available";
+
+  await supabase
+    .from("staff_assets")
+    .update({ status: newStatus })
+    .eq("id", assetId);
+
+  return data;
+}
+
+// ── PROMOTERS ACTIONS ──
+export async function listPromotersAction(venueIdOrSlug: string) {
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  // 1. Get staff venue assignments
+  const { data: assignments } = await supabase
+    .from("staff_venue_assignments")
+    .select("staff_id")
+    .eq("venue_id", venueId);
+
+  const staffIds = assignments?.map((a: any) => a.staff_id) || [];
+
+  // 2. Fetch promoters details
+  const { data, error } = await supabase
+    .from("promoters")
+    .select(`
+      *,
+      staff_profiles:staff_id (
+        id,
+        profile:profile_id (
+          full_name,
+          phone,
+          email
+        )
+      )
+    `)
+    .eq("organization_id", organizationId)
+    .in("staff_id", staffIds);
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((p: any) => ({
+    ...p,
+    full_name: p.staff_profiles?.profile?.full_name || "Unknown",
+    name: p.staff_profiles?.profile?.full_name || "Unknown",
+    phone: p.staff_profiles?.profile?.phone || "",
+    email: p.staff_profiles?.profile?.email || "",
+  }));
+}
+
+// ── APPROVALS ACTIONS ──
+export async function listApprovalsAction(venueIdOrSlug: string, statusFilter?: string) {
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  let query = supabase
+    .from("approval_requests")
+    .select(`
+      *,
+      profiles:requester_id (
+        full_name,
+        email
+      )
+    `)
+    .eq("organization_id", organizationId)
+    .eq("venue_id", venueId)
+    .order("created_at", { ascending: false });
+
+  if (statusFilter) {
+    query = query.eq("status", statusFilter);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((item: any) => ({
+    ...item,
+    requester_name: item.profiles?.full_name || "Unknown",
+    requester_email: item.profiles?.email || "",
+  }));
+}
+
+export async function decideApprovalAction(
+  venueIdOrSlug: string,
+  approvalId: string,
+  status: "approved" | "rejected",
+  reason?: string
+) {
+  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("approval_requests")
+    .update({
+      status,
+      decided_by: user.id,
+      decided_at: new Date().toISOString(),
+      decision_reason: reason || null,
+    })
+    .eq("id", approvalId)
+    .eq("organization_id", organizationId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ── GUESTS ACTIONS ──
+export async function listGuestsAction(venueIdOrSlug: string, search?: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("guest_profiles")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .order("full_name");
+
+  if (error) throw new Error(error.message);
+
+  const rows = data || [];
+  if (!search) return rows;
+
+  const query = search.toLowerCase();
+  return rows.filter((g: any) => 
+    (g.full_name || "").toLowerCase().includes(query) ||
+    (g.phone || "").includes(query) ||
+    (g.email || "").toLowerCase().includes(query)
+  );
+}
+
+export async function getGuestByIdAction(venueIdOrSlug: string, guestId: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("guest_profiles")
+    .select("*")
+    .eq("id", guestId)
+    .eq("organization_id", organizationId)
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function createGuestAction(venueIdOrSlug: string, input: any) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const record = {
+    ...input,
+    organization_id: organizationId,
+    created_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await supabase
+    .from("guest_profiles")
+    .insert([record])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateGuestAction(venueIdOrSlug: string, guestId: string, input: any) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { data, error } = await supabase
+    .from("guest_profiles")
+    .update(input)
+    .eq("id", guestId)
+    .eq("organization_id", organizationId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteGuestAction(venueIdOrSlug: string, guestId: string) {
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+
+  const { error } = await supabase
+    .from("guest_profiles")
+    .delete()
+    .eq("id", guestId)
+    .eq("organization_id", organizationId);
+
+  if (error) throw new Error(error.message);
+  return { success: true };
+}
+
+// ── FLOOR PLAN VERSIONS ACTIONS ──
+export async function listFloorVersionsAction(venueIdOrSlug: string) {
+  try {
+    const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+    const { data, error } = await supabase
+      .from("floor_plan_versions")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("venue_id", venueId)
+      .order("version_number", { ascending: false });
+
+    if (error) {
+      if (error.code === "42P01") return [];
+      throw error;
+    }
+    return data || [];
+  } catch (err: any) {
+    if (err?.code === "42P01") return [];
+    console.error("Failed to list floor plan versions:", err.message);
+    return [];
+  }
+}
+
 

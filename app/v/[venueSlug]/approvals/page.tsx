@@ -2,17 +2,15 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { ApprovalsRepository } from "@/lib/repositories/approvals";
-import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listApprovalsAction, decideApprovalAction, resolveVenueContextAction } from "@/lib/actions/db";
+import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 export default function ApprovalsPage() {
   const params = useParams();
   const router = useRouter();
-  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
 
   const [approvals, setApprovals] = useState<any[]>([]);
@@ -25,41 +23,39 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(() => { if (!cancelled) { setError("Venue lookup timed out"); setLoading(false); } }, 15000);
     (async () => {
       try {
-        let venueRow: any = null;
-        try { const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle(); venueRow = r.data; } catch {}
-        if (!venueRow) { try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0]; } } catch {} }
-        if (!cancelled && venueRow) { setVenueId(venueRow.id); setOrganizationId(venueRow.organization_id); }
-        else if (!cancelled) { setError("Venue not found"); setLoading(false); }
-      } catch { if (!cancelled) { setError("Failed to load venue"); setLoading(false); } }
-      finally { clearTimeout(timer); }
+        const result = await resolveVenueContextAction(venueSlug);
+        if (!cancelled) {
+          if (result.success && result.venueId) {
+            setVenueId(result.venueId);
+            setOrganizationId(result.organizationId || "");
+          } else {
+            setError(result.error || "Venue not found");
+            setLoading(false);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setError("Failed to load venue");
+          setLoading(false);
+        }
+      }
     })();
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [venueSlug, supabase]);
+    return () => { cancelled = true; };
+  }, [venueSlug]);
 
   const loadApprovals = useCallback(async () => {
     if (!organizationId) return;
     try {
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Request timed out")), 15000)
-      );
-      const data = await Promise.race([
-        ApprovalsRepository.list(supabase, {
-          organizationId,
-          venueId,
-          status: statusFilter || undefined,
-        }),
-        timeoutPromise,
-      ]);
-      setApprovals((data as any[]) || []);
+      const data = await listApprovalsAction(venueSlug, statusFilter || undefined);
+      setApprovals(data || []);
       setError("");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load approvals";
       setError(message);
     }
-  }, [supabase, organizationId, venueId, statusFilter]);
+  }, [venueSlug, organizationId, statusFilter]);
 
   useEffect(() => {
     if (!organizationId) return;
@@ -69,20 +65,14 @@ export default function ApprovalsPage() {
 
   const handleApprove = useCallback(
     async (id: string, decision: "approved" | "rejected") => {
-      const { data } = await (supabase as any).auth.getUser();
-      const userId = (data?.user as any)?.id || "";
       try {
-        if (decision === "approved") {
-          await ApprovalsRepository.approve(supabase, id, organizationId, userId);
-        } else {
-          await ApprovalsRepository.reject(supabase, id, organizationId, userId, "Rejected by manager");
-        }
+        await decideApprovalAction(venueSlug, id, decision, decision === "rejected" ? "Rejected by manager" : undefined);
         loadApprovals();
       } catch (err) {
         setError("Failed to update approval");
       }
     },
-    [supabase, organizationId, loadApprovals]
+    [venueSlug, loadApprovals]
   );
 
   const filteredApprovals = useMemo(() => {

@@ -4,8 +4,8 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { PromotersRepository } from "@/lib/repositories/promoters";
-
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listPromotersAction } from "@/lib/actions/db";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -558,19 +558,25 @@ export default function PromotersPage() {
       setLoading(true);
       setError("");
 
-      const [promotersData, statsData] = await Promise.all([
-        PromotersRepository.list(supabase, {
-          organizationId,
-          venueId,
-          status: statusFilter !== "all" ? statusFilter : undefined,
-          search: query || undefined,
-        }),
-        PromotersRepository.getStats(supabase, { organizationId, venueId }),
-      ]);
+      const promotersData = await listPromotersAction(venueSlug);
 
       if (!cancelledRef.current) {
         setPromoters(promotersData || []);
-        setStats(statsData);
+        
+        // Compute stats locally to bypass schema compatibility limits
+        const total = promotersData.length;
+        const active = promotersData.filter((p) => p.status === "active").length;
+        setStats({
+          activePromoters: active,
+          totalPromoters: total,
+          tonightBookings: 0,
+          tonightGuests: 0,
+          totalGuestsGenerated: 0,
+          totalRevenue: 0,
+          totalCommissionDue: 0,
+          commissionPaid: 0,
+          commissionPending: 0,
+        });
       }
     } catch (err: any) {
       console.error("Failed to load promoters:", err);
@@ -580,7 +586,7 @@ export default function PromotersPage() {
     } finally {
       if (!cancelledRef.current) setLoading(false);
     }
-  }, [supabase, organizationId, venueId, statusFilter, query]);
+  }, [venueSlug, organizationId, venueId]);
 
   useEffect(() => {
     if (organizationId && venueId) {

@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { getDashboardDataAction } from "@/lib/actions/db";
+import { CommandHeader } from "@/components/layout/CommandHeader";
 
 /* ─────────── Types ─────────── */
 interface DashboardData {
@@ -268,35 +269,34 @@ export default function VenueCommandPage() {
   });
 
   return (
-    <div className="p-6 md:p-8 space-y-6 max-w-[1600px]">
-      {/* ── Header ── */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#d8aa55]">LIVE VENUE OPERATIONS</p>
-          <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">ORA Command</h1>
-          <p className="mt-0.5 text-sm text-[#788080]">Real-time operating overview for {data.venueName || "ORA Club Dubai"}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {lastRefreshed && <span className="text-[11px] text-[#5d6463]">Updated {lastRefreshed}</span>}
-          <button onClick={loadData} disabled={loading} className="rounded-lg border border-[#ffffff1a] bg-[#0b0d0e] px-3 py-1.5 text-[11px] font-medium text-[#788080] hover:border-[#d8aa55]/40 hover:text-white transition-colors disabled:opacity-50">
-            {loading ? "..." : "Refresh"}
-          </button>
-          <button onClick={() => setPanel("quick")} className="rounded-lg bg-[#d8aa55] px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-[#e8ba65] transition-colors">
-            + Quick Action
-          </button>
-          <button onClick={() => setPanel("alerts")} className="relative rounded-lg border border-[#ffffff1a] bg-[#0b0d0e] p-1.5 hover:border-[#d8aa55]/40 transition-colors">
-            <svg className="h-4 w-4 text-[#788080]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
-            {data.pendingApprovals + data.openIncidents > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[9px] font-bold text-white">
-                {data.pendingApprovals + data.openIncidents}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* ── Venue Status Banner ── */}
-      <VenueBanner venueName={data.venueName || "ORA Club Dubai"} today={today} />
+    <section className="workspace">
+      <CommandHeader
+        title={`${data.venueName || "Venue"} Command`}
+        subtitle="LIVE VENUE OPERATIONS"
+        actions={
+          <div className="flex items-center gap-3">
+            {lastRefreshed && <span className="text-[11px] text-[#5d6463]">Updated {lastRefreshed}</span>}
+            <button onClick={loadData} disabled={loading} className="rounded-lg border border-[#ffffff1a] bg-[#0b0d0e] px-3 py-1.5 text-[11px] font-medium text-[#788080] hover:border-[#d8aa55]/40 hover:text-white transition-colors disabled:opacity-50">
+              {loading ? "..." : "Refresh"}
+            </button>
+            <button onClick={() => setPanel("quick")} className="rounded-lg bg-[#d8aa55] px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-[#e8ba65] transition-colors">
+              + Quick Action
+            </button>
+            <button onClick={() => setPanel("alerts")} className="relative rounded-lg border border-[#ffffff1a] bg-[#0b0d0e] p-1.5 hover:border-[#d8aa55]/40 transition-colors">
+              <svg className="h-4 w-4 text-[#788080]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+              {data.pendingApprovals + data.openIncidents > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[9px] font-bold text-white">
+                  {data.pendingApprovals + data.openIncidents}
+                </span>
+              )}
+            </button>
+          </div>
+        }
+      />
+      <div className="page-scroll">
+        <div className="space-y-6 max-w-[1600px]">
+          {/* ── Venue Status Banner ── */}
+          <VenueBanner venueName={data.venueName || "ORA Club Dubai"} today={today} />
 
       {/* ── Error State ── */}
       {error && (
@@ -558,6 +558,8 @@ export default function VenueCommandPage() {
           ✓ {toast}
         </div>
       )}
-    </div>
+        </div>
+      </div>
+    </section>
   );
 }

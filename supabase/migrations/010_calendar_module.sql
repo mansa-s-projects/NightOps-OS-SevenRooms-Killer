@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS calendar_bookings (
   room_id UUID REFERENCES bookable_rooms(id) ON DELETE SET NULL,
   reservation_id UUID REFERENCES reservations(id) ON DELETE SET NULL,
   event_id UUID REFERENCES events(id) ON DELETE SET NULL,
-  guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+  guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
   assigned_staff_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   booking_reference TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,

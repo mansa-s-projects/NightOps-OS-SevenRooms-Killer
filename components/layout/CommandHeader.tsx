@@ -21,10 +21,15 @@ export function CommandHeader({
   onQuickActionClick,
   actions,
 }: CommandHeaderProps) {
-  const { venueSlug } = useSidebar();
+  const { venueSlug, openMobile } = useSidebar();
 
   return (
     <header className="ch">
+      <button className="ch-mobile-toggle" onClick={openMobile} aria-label="Open menu">
+        <span />
+        <span />
+        <span />
+      </button>
       <div className="ch-left">
         <span className="ch-eyebrow">{subtitle}</span>
         <h1 className="ch-title">{title}</h1>
@@ -69,6 +74,9 @@ export function CommandHeader({
           flex-shrink: 0;
           min-height: 64px;
           gap: 16px;
+        }
+        .ch-mobile-toggle {
+          display: none;
         }
         .ch-left {
           display: flex;
@@ -156,7 +164,30 @@ export function CommandHeader({
         }
 
         @media (max-width: 768px) {
-          .ch { padding: 12px 16px 12px 64px; flex-wrap: wrap; }
+          .ch { padding: 12px 16px; flex-wrap: wrap; }
+          .ch-mobile-toggle {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 6px;
+            padding: 10px;
+            cursor: pointer;
+            width: 40px;
+            height: 40px;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-right: 4px;
+          }
+          .ch-mobile-toggle span {
+            display: block;
+            width: 18px;
+            height: 2px;
+            background: var(--text2, #788080);
+            border-radius: 1px;
+          }
           .ch-title { font-size: 16px; }
           .ch-search { min-width: 140px; }
           .ch-primary { display: none; }

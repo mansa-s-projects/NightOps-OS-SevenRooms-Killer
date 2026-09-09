@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { AttendanceRepository } from "@/lib/repositories/attendance";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listAttendanceAction, listShiftsAction } from "@/lib/actions/db";
 
 // ──────────────────────────────────────────────────
 // Types
@@ -472,9 +473,7 @@ export default function AttendancePage() {
     try {
       setLoading(true);
       setError("");
-      const data = await AttendanceRepository.list(supabase, {
-        organizationId,
-        venueId: venueId || undefined,
+      const data = await listAttendanceAction(venueSlug, {
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       });
@@ -491,7 +490,7 @@ export default function AttendancePage() {
         setLoading(false);
       }
     }
-  }, [supabase, organizationId, venueId, dateFrom, dateTo]);
+  }, [venueSlug, organizationId, dateFrom, dateTo]);
 
   useEffect(() => {
     if (organizationId) {
@@ -506,49 +505,19 @@ export default function AttendancePage() {
 
     (async () => {
       try {
-        const { data } = await (supabase as any)
-          .from("shifts")
-          .select(
-            `
-            id,
-            staff_id,
-            starts_at,
-            ends_at,
-            section,
-            staff_profiles:staff_id (
-              id,
-              profile:profile_id (full_name)
-            )
-          `
-          )
-          .eq("organization_id", organizationId)
-          .eq("venue_id", venueId)
-          .gte("starts_at", `${dateFrom || todayStr()}T00:00:00`)
-          .lte("starts_at", `${dateTo || todayStr()}T23:59:59`)
-          .order("starts_at", { ascending: true });
-
+        const data = await listShiftsAction(venueSlug, dateFrom || todayStr(), dateTo || todayStr());
         if (!cancelled && data) {
-          setShifts(
-            data.map((s: any) => ({
-              id: s.id,
-              staff_id: s.staff_id,
-              starts_at: s.starts_at,
-              ends_at: s.ends_at,
-              section: s.section,
-              staff_name:
-                s.staff_profiles?.profile?.full_name || "Unknown",
-            }))
-          );
+          setShifts(data);
         }
       } catch {
-        // shifts table may not exist
+        // shifts table may not exist or error
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [supabase, organizationId, venueId, dateFrom, dateTo]);
+  }, [venueSlug, organizationId, venueId, dateFrom, dateTo]);
 
   // ── Derive departments from data ──
   useEffect(() => {

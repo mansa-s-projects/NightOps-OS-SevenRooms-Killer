@@ -1012,12 +1012,7 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
   }
 
   .dash-mobile-btn {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    position: fixed;
-    top: 12px;
-    left: 12px;
+    display: none !important;
     z-index: 35;
     background: var(--panel);
     border: 1px solid var(--line);

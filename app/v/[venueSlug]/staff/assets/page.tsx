@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listAssetsAction, listAssetAssignmentsAction, addAssetInventoryAction, issueAssetAction, returnAssetAction, listStaffProfilesAction, resolveVenueContextAction } from "@/lib/actions/db";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface StaffAsset {
@@ -62,8 +63,8 @@ interface AddInventoryForm {
 // ── Page ───────────────────────────────────────────────────────────────────────
 export default function AssetsPage() {
   const params = useParams();
-  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
+  const supabase = useSupabaseClient();
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [assets, setAssets] = useState<StaffAsset[]>([]);
@@ -105,48 +106,20 @@ export default function AssetsPage() {
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  // ── Load venue ──────────────────────────────────────────────────────────────
+  // ── Resolve venue ───────────────────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(() => {
-      if (!cancelled) {
-        setError("Request timed out");
-        setLoading(false);
-      }
-    }, 15000);
-
     (async () => {
       try {
-        let venueRow: Record<string, unknown> | null = null;
-        try {
-          const r = await (supabase as any)
-            .from("venues")
-            .select("id, organization_id")
-            .eq("slug", venueSlug)
-            .maybeSingle();
-          venueRow = r.data;
-        } catch {
-          /* fallback */
-        }
-        if (!venueRow) {
-          try {
-            const r = await fetch(
-              `/api/venues?slug=${encodeURIComponent(venueSlug)}`
-            );
-            if (r.ok) {
-              const j = await r.json();
-              venueRow = j.venues?.[0] || j.venue || j.data;
-            }
-          } catch {
-            /* fallback */
+        const result = await resolveVenueContextAction(venueSlug);
+        if (!cancelled) {
+          if (result.success && result.venueId) {
+            setVenueId(result.venueId);
+            setOrgId(result.organizationId || "");
+          } else {
+            setError(result.error || "Venue not found");
+            setLoading(false);
           }
-        }
-        if (!cancelled && venueRow) {
-          setVenueId(venueRow.id as string);
-          setOrgId(venueRow.organization_id as string);
-        } else if (!cancelled) {
-          setError("Venue not found");
-          setLoading(false);
         }
       } catch {
         if (!cancelled) {
@@ -158,9 +131,8 @@ export default function AssetsPage() {
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [venueSlug, supabase]);
+  }, [venueSlug]);
 
   // ── Load data ───────────────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
@@ -169,57 +141,22 @@ export default function AssetsPage() {
       setLoading(true);
       setError("");
 
-      const [assetRes, assignRes, staffRes] = await Promise.all([
-        (supabase as any)
-          .from("staff_assets")
-          .select("*")
-          .eq("organization_id", orgId)
-          .order("created_at", { ascending: false }),
-        (supabase as any)
-          .from("asset_assignments")
-          .select("*, staff_profiles!inner(full_name)")
-          .eq("org_id", orgId)
-          .order("issued_at", { ascending: false }),
-        (supabase as any)
-          .from("staff_profiles")
-          .select("id, full_name, department, job_title")
-          .eq("org_id", orgId),
+      const [assetData, assignData, staffData] = await Promise.all([
+        listAssetsAction(venueSlug),
+        listAssetAssignmentsAction(venueSlug),
+        listStaffProfilesAction(venueSlug),
       ]);
 
-      if (assetRes.error) throw assetRes.error;
-      if (assignRes.error) throw assignRes.error;
-      if (staffRes.error) throw staffRes.error;
-
-      const assetData: StaffAsset[] = assetRes.data || [];
-      const assignData: AssetAssignment[] = (assignRes.data || []).map(
-        (a: any) => ({
-          ...a,
-          staff_name: a.staff_profiles?.full_name || "Unknown",
-        })
-      );
-      const staffData: StaffProfile[] = staffRes.data || [];
-
-      // Enrich assignments with asset info
-      const enrichedAssignments = assignData.map((a) => {
-        const asset = assetData.find((as) => as.id === a.asset_id);
-        return {
-          ...a,
-          asset_type: asset?.asset_type || "—",
-          asset_code: asset?.asset_code || "—",
-          size: asset?.size || "—",
-        };
-      });
-
-      setAssets(assetData);
-      setAssignments(enrichedAssignments);
-      setStaff(staffData);
+      setAssets(assetData || []);
+      setAssignments(assignData || []);
+      setStaff(staffData || []);
     } catch (err: any) {
       console.error("Failed to load asset data:", err);
       setError("Failed to load asset data");
     } finally {
       setLoading(false);
     }
-  }, [orgId, supabase]);
+  }, [orgId, venueSlug]);
 
   useEffect(() => {
     if (!orgId) return;
@@ -321,26 +258,11 @@ export default function AssetsPage() {
       const asset = assets.find((a) => a.id === issueForm.asset_id);
       if (!asset) throw new Error("Asset not found");
 
-      // Create assignment
-      const { error: assignError } = await (supabase as any)
-        .from("asset_assignments")
-        .insert({
-          asset_id: issueForm.asset_id,
-          staff_id: issueForm.staff_id,
-          issued_at: new Date().toISOString(),
-          condition_on_return: issueForm.condition || null,
-          deposit_amount: issueForm.deposit_amount
-            ? parseFloat(issueForm.deposit_amount)
-            : null,
-        });
-      if (assignError) throw assignError;
-
-      // Update asset status → assigned
-      const { error: updateError } = await (supabase as any)
-        .from("staff_assets")
-        .update({ status: "assigned" })
-        .eq("id", issueForm.asset_id);
-      if (updateError) throw updateError;
+      await issueAssetAction(venueSlug, {
+        asset_id: issueForm.asset_id,
+        staff_id: issueForm.staff_id,
+        deposit_amount: issueForm.deposit_amount ? parseFloat(issueForm.deposit_amount) : null,
+      });
 
       setShowIssueModal(false);
       loadData();
@@ -356,34 +278,7 @@ export default function AssetsPage() {
     if (!confirmAction) return;
     try {
       setConfirming(true);
-      const { error: returnError } = await (supabase as any)
-        .from("asset_assignments")
-        .update({
-          returned_at: new Date().toISOString(),
-        })
-        .eq("id", confirmAction.assignmentId);
-      if (returnError) throw returnError;
-
-      // Get the assignment to find the asset
-      const assignment = assignments.find(
-        (a) => a.id === confirmAction.assignmentId
-      );
-      if (assignment) {
-        // Check if asset has any other active assignments
-        const { data: otherAssignments } = await (supabase as any)
-          .from("asset_assignments")
-          .select("id")
-          .eq("asset_id", assignment.asset_id)
-          .is("returned_at", null);
-
-        if (!otherAssignments || otherAssignments.length === 0) {
-          await (supabase as any)
-            .from("staff_assets")
-            .update({ status: "available" })
-            .eq("id", assignment.asset_id);
-        }
-      }
-
+      await returnAssetAction(venueSlug, confirmAction.assignmentId, "good");
       setConfirmAction(null);
       loadData();
     } catch (err: any) {
@@ -398,28 +293,7 @@ export default function AssetsPage() {
     if (!confirmAction) return;
     try {
       setConfirming(true);
-      // Find the assignment's asset
-      const assignment = assignments.find(
-        (a) => a.id === confirmAction.assignmentId
-      );
-      if (!assignment) throw new Error("Assignment not found");
-
-      // Update asset status
-      const { error: updateError } = await (supabase as any)
-        .from("staff_assets")
-        .update({ status: "damaged" })
-        .eq("id", assignment.asset_id);
-      if (updateError) throw updateError;
-
-      // Return the assignment
-      await (supabase as any)
-        .from("asset_assignments")
-        .update({
-          returned_at: new Date().toISOString(),
-          damage_notes: "Marked as damaged",
-        })
-        .eq("id", confirmAction.assignmentId);
-
+      await returnAssetAction(venueSlug, confirmAction.assignmentId, "damaged", "Marked as damaged");
       setConfirmAction(null);
       loadData();
     } catch (err: any) {
@@ -448,18 +322,14 @@ export default function AssetsPage() {
     if (!orgId) return;
     try {
       setAdding(true);
-      const { error: insertError } = await (supabase as any)
-        .from("staff_assets")
-        .insert({
-          organization_id: orgId,
-          asset_type: addForm.asset_type,
-          asset_code: addForm.asset_code || null,
-          description: addForm.description || null,
-          size: addForm.size || null,
-          quantity: parseInt(addForm.quantity) || 1,
-          status: addForm.status || "available",
-        });
-      if (insertError) throw insertError;
+      await addAssetInventoryAction(venueSlug, {
+        asset_type: addForm.asset_type,
+        asset_code: addForm.asset_code || null,
+        description: addForm.description || null,
+        size: addForm.size || null,
+        quantity: parseInt(addForm.quantity) || 1,
+        status: addForm.status || "available",
+      });
 
       setShowAddModal(false);
       loadData();

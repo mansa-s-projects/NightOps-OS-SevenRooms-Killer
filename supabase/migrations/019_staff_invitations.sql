@@ -32,10 +32,14 @@ create table if not exists public.staff_invitations (
 
   -- Expiry
   expires_at timestamptz not null,  -- Token expiry
-  created_at timestamptz not null default now(),
-
-  unique(organization_id, staff_email, status) where status = 'pending'
+  created_at timestamptz not null default now()
 );
+
+-- Partial unique constraint: PostgreSQL does not allow "UNIQUE (...) WHERE ..."
+-- inside CREATE TABLE, so express it as a partial unique index instead.
+create unique index if not exists staff_invitations_org_email_pending_unique
+  on public.staff_invitations(organization_id, staff_email, status)
+  where status = 'pending';
 
 create index if not exists staff_invitations_org on public.staff_invitations(organization_id);
 create index if not exists staff_invitations_email on public.staff_invitations(lower(staff_email));

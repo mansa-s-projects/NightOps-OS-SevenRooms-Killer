@@ -2,9 +2,8 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { GuestsRepository } from "@/lib/repositories/guests";
-
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listGuestsAction, createGuestAction, deleteGuestAction } from "@/lib/actions/db";
 import { PageWrapper } from "@/components/layout/PageWrapper";
 import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
@@ -105,21 +104,15 @@ export default function GuestDirectoryPage() {
     try {
       setLoading(true);
       setError("");
-      const data = await GuestsRepository.list(supabase, {
-        organizationId,
-        search: query || undefined,
-      });
+      const data = await listGuestsAction(venueSlug, query || undefined);
       setGuests(data || []);
-      if (!data || data.length === 0) {
-        // Not an error — just empty
-      }
     } catch (err: any) {
       console.error("Failed to load guests:", err);
       setError(err?.message || "Failed to load guests");
     } finally {
       setLoading(false);
     }
-  }, [supabase, organizationId, query]);
+  }, [venueSlug, organizationId, query]);
 
   const handleCreateGuest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,10 +122,7 @@ export default function GuestDirectoryPage() {
     }
 
     try {
-      await GuestsRepository.create(supabase, {
-        organization_id: organizationId,
-        ...formData,
-      });
+      await createGuestAction(venueSlug, formData);
       setFormData({ full_name: "", phone: "", email: "", birthday: "", vip_tier: "" });
       setIsCreateOpen(false);
       loadGuests();
@@ -144,7 +134,7 @@ export default function GuestDirectoryPage() {
   const handleDelete = async (id: string) => {
     if (!confirm("Delete guest?")) return;
     try {
-      await GuestsRepository.delete(supabase, id, organizationId);
+      await deleteGuestAction(venueSlug, id);
       loadGuests();
     } catch (err) {
       setError("Failed to delete guest");

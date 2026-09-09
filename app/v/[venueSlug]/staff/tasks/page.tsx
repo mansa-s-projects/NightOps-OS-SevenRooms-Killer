@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
-import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { listTasksAction, createTaskAction, updateTaskStatusAction, listStaffProfilesAction, resolveVenueContextAction } from "@/lib/actions/db";
 
 /* ─── Types ─────────────────────────────────────────── */
 interface StaffTask {
@@ -47,7 +47,6 @@ const PRIORITY_COLORS: Record<string, string> = { high: "red", medium: "amber", 
 /* ─── Component ─────────────────────────────────────── */
 export default function TasksPage() {
   const params = useParams();
-  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
 
   /* state */
@@ -72,31 +71,28 @@ export default function TasksPage() {
   /* ── resolve venue ── */
   useEffect(() => {
     let cancelled = false;
-    const timeout = setTimeout(() => {
-      if (!cancelled) { setError("Venue lookup timed out"); setLoading(false); }
-    }, 15000);
-
     (async () => {
       try {
-         
-        let venueRow: any = null;
-        try {
-           
-          const r = await (supabase as any).from("venues").select("id, organization_id").eq("slug", venueSlug).maybeSingle();
-          venueRow = r.data;
-        } catch { /* api fallback */ }
-        if (!venueRow) {
-          try { const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`); if (r.ok) { const j = await r.json(); venueRow = j.venues?.[0]; } }
-          catch { /* swallow */ }
+        const result = await resolveVenueContextAction(venueSlug);
+        if (!cancelled) {
+          if (result.success && result.venueId) {
+            setVenueId(result.venueId);
+            setOrgId(result.organizationId || "");
+          } else {
+            setError(result.error || "Venue not found");
+            setLoading(false);
+          }
         }
-        if (!cancelled && venueRow) { setVenueId(venueRow.id); setOrgId(venueRow.organization_id); }
-        else if (!cancelled) { setError("Venue not found"); setLoading(false); }
-      } catch { if (!cancelled) { setError("Failed to load venue"); setLoading(false); } }
-      finally { clearTimeout(timeout); }
+      } catch {
+        if (!cancelled) {
+          setError("Failed to load venue");
+          setLoading(false);
+        }
+      }
     })();
 
-    return () => { cancelled = true; clearTimeout(timeout); };
-  }, [venueSlug, supabase]);
+    return () => { cancelled = true; };
+  }, [venueSlug]);
 
   /* ── load staff & tasks after venue resolved ── */
   useEffect(() => {
@@ -104,54 +100,56 @@ export default function TasksPage() {
     let cancelled = false;
 
     (async () => {
-       
-      const { data } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
-      const profiles = (data || []) as StaffProfile[];
-      if (cancelled) return;
-      setStaff(profiles);
-
       try {
         setLoading(true); setError("");
-         
-        const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
+        
+        const [profiles, taskData] = await Promise.all([
+          listStaffProfilesAction(venueSlug),
+          listTasksAction(venueSlug)
+        ]);
+
         if (cancelled) return;
-         
-        if (dbError) throw dbError as any;
-         
+
+        setStaff(profiles);
+        
         const enriched: StaffTask[] = (taskData || []).map((t: any) => {
           const s = profiles.find((p) => p.id === t.assigned_to);
           return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
         });
         setTasks(enriched);
-      } catch (err) {
-         
-        if ((err as any)?.code === "42P01") { setTasks([]); }
-        else { console.error(err); setError("Failed to load tasks"); }
-      } finally { if (!cancelled) setLoading(false); }
+      } catch (err: any) {
+        console.error(err);
+        setError("Failed to load tasks");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
 
     return () => { cancelled = true; };
-  }, [venueId, orgId, supabase]);
+  }, [venueId, orgId, venueSlug]);
 
   /* ── refetch (used after create/toggle) ── */
   const loadTasks = useCallback(async () => {
     if (!venueId || !orgId) return;
     setLoading(true); setError("");
-     
-    const { data: profiles } = await (supabase as any).from("staff_profiles").select("id, full_name, department").eq("organization_id", orgId);
-    const ppl = (profiles || []) as StaffProfile[];
-    setStaff(ppl);
-     
-    const { data: taskData, error: dbError } = await (supabase as any).from("staff_tasks").select("*").eq("organization_id", orgId).eq("venue_id", venueId).order("created_at", { ascending: false });
-    if (dbError) { console.error(dbError); setError("Failed to load tasks"); setLoading(false); return; }
-     
-    const enriched: StaffTask[] = (taskData || []).map((t: any) => {
-      const s = ppl.find((p) => p.id === t.assigned_to);
-      return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
-    });
-    setTasks(enriched);
-    setLoading(false);
-  }, [venueId, orgId, supabase]);
+    try {
+      const [profiles, taskData] = await Promise.all([
+        listStaffProfilesAction(venueSlug),
+        listTasksAction(venueSlug)
+      ]);
+      setStaff(profiles);
+      const enriched: StaffTask[] = (taskData || []).map((t: any) => {
+        const s = profiles.find((p) => p.id === t.assigned_to);
+        return { ...t, staff_name: s?.full_name || "Unassigned", staff_department: s?.department || "" };
+      });
+      setTasks(enriched);
+    } catch (err) {
+      console.error(err);
+      setError("Failed to load tasks");
+    } finally {
+      setLoading(false);
+    }
+  }, [venueId, orgId, venueSlug]);
 
   /* ── computed stats ── */
   const stats = useMemo(() => {
@@ -200,12 +198,19 @@ export default function TasksPage() {
     if (!form.title || !venueId || !orgId) return;
     try {
       setCreating(true);
-       
-      await (supabase as any).from("staff_tasks").insert({ organization_id: orgId, venue_id: venueId, title: form.title, description: form.description || null, assigned_to: form.assigned_to || null, priority: form.priority, status: "pending", due_at: form.due_at || null, shift: form.shift || null, department: form.department || null });
+      await createTaskAction(venueSlug, {
+        title: form.title,
+        description: form.description || null,
+        assigned_to: form.assigned_to || null,
+        priority: form.priority,
+        status: "pending",
+        due_at: form.due_at || null,
+        shift: form.shift || null,
+        department: form.department || null
+      });
       setShowCreate(false);
       loadTasks();
     } catch (err) {
-       
       setError((err as any)?.message || "Failed to create task");
     } finally { setCreating(false); }
   };
@@ -213,9 +218,12 @@ export default function TasksPage() {
   /* ── toggle status ── */
   const handleStatus = async (id: string, currentStatus: string) => {
     const newStatus = currentStatus === "completed" ? "pending" : "completed";
-     
-    await (supabase as any).from("staff_tasks").update({ status: newStatus, completed_at: newStatus === "completed" ? new Date().toISOString() : null }).eq("id", id);
-    loadTasks();
+    try {
+      await updateTaskStatusAction(venueSlug, id, newStatus);
+      loadTasks();
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   /* ── badge helpers ── */

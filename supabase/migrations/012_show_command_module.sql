@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS show_requests (
   venue_id UUID REFERENCES venues(id) ON DELETE CASCADE,
   event_id UUID REFERENCES events(id) ON DELETE SET NULL,
   reservation_id UUID REFERENCES reservations(id) ON DELETE SET NULL,
-  guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+  guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
   table_id TEXT,
   show_type TEXT NOT NULL CHECK (show_type IN ('champagne_parade','birthday_show','anniversary_show','vip_arrival','proposal','corporate_celebration','artist_arrival','custom_show')),
   occasion TEXT,
