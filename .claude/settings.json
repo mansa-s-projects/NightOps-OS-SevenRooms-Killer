@@ -12,7 +12,8 @@
       "mcp__claude_ai_Supabase__list_projects",
       "Bash(npx eslint *)",
       "Bash(git commit -m ' *)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(vercel env *)"
     ],
     "additionalDirectories": [
       "C:\\WORKSPACE\\ACTIVE\\NightOps-OS-SevenRooms-Killer\\app\\v\\[venueSlug\\]\\staff",

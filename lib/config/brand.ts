@@ -8,7 +8,7 @@
 export const GROUP_BRAND = {
   name: "W&W Lounge Facilities Management LLC",
   shortName: "W&W",
-  primaryLogo: "/W_W/w-w-logo.webp", // safe variant without literal '&' in filename
+  primaryLogo: "/logos/Main/ww-logo-transparent-3d.png",
   markLogo: "/logos/Main/ww-logo-transparent-3d.png",
   accent: "#d8aa55",
   poweredBy: "Powered by NightOps OS",
@@ -18,21 +18,21 @@ export const VENUE_BRANDS = {
   ora: {
     name: "ORA Club Dubai",
     shortCode: "ORA",
-    logo: "/logos/venues/ora_club.png",
+    logo: "/logos/venues/ora.webp.png",
     accent: "#d9ad61",
     theme: "champagne",
   },
   avenue: {
     name: "Avenue Club",
     shortCode: "AVE",
-    logo: "/logos/venues/02-avenue-club.png",
+    logo: "/logos/venues/avenue.webp.png",
     accent: "#d64949",
     theme: "crimson",
   },
   "black-tape": {
     name: "Black Tape",
     shortCode: "BT",
-    logo: "/logos/venues/tape.png",
+    logo: "/logos/venues/tape.webp.png",
     accent: "#c9cbd0",
     theme: "silver",
   },

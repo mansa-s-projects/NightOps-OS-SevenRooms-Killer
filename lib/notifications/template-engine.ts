@@ -1,5 +1,6 @@
-import "server-only";
-
+// No "server-only" here: this is a pure string-utility module used by both
+// server notification dispatch (lib/notifications/queue) and the client-side
+// TemplateManager preview UI. The functions have zero server-only dependencies.
 // ============================================================
 // Template Engine — Simple {{variable}} replacement
 // ============================================================

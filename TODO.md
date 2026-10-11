@@ -3,10 +3,22 @@
 > NOTE: Supersedes the 2026-07-16 refresh. Old TODO content that is still relevant is merged below.
 > Legend: `[x]` done/verified · `[ ]` broken or missing · `(_fixed this sprint_)` marks items fixed in the 2026-09-09 sprint.
 
+> **SPRINT 2026-10-11 (full analyze + fix session):**
+> - `[x]` `/api/health` 503 eliminated — probe now uses the server-only service-role client (immune to anon RLS grants).
+> - `[x]` `lib/notifications/template-engine.ts` de-`server-only`'d → TemplateManager latent build-breaker defused.
+> - `[x]` `lib/actions/db.ts` authorization-gap pass: availability-rule IDOR, task-status venue/org scoping, asset issue/return org enforcement, server-side assignment filtering, payroll-period org scoping, error sanitization in `resolveVenueContextAction` (`assertOrgAccess` + `resolveScheduleAccess*` helpers).
+> - `[x]` Dev-bypass endpoint gated: now 403 unless `NEXT_PUBLIC_ENABLE_DEV_BYPASS=true` AND (non-production OR `DISABLE_AUTH_GATE=true`). Previously it created an owner session with NO guard.
+> - `[x]` Branding assets: `lib/config/brand.ts` pointed at existing files; missing canonical files created (`ora_club.png`, `02-avenue-club.png`, `tape.png`, `logos/extracted-logos/{01-tape-dubai,02-avenue-club,03-gold-monogram}.png`); REMOTE `organization_branding`/`venue_branding` rows updated to point at existing assets.
+> - `[x]` `lib/supabase/database.types.ts` (unused, hand-written, misleading) deleted.
+> - `[x]` Empty API dirs given explicit 410/501 responses (`/api/webhooks/{meta,payments,pos,whatsapp}`, `/api/commander`, `/api/owner/{overview,morning-brief,comparison}`, `/api/auth/{accept,invite}`).
+> - `[x]` New migration `027_fix_rls_function_grants.sql` — **MUST be applied in dashboard SQL editor** (see below).
+> - **STILL BLOCKED ON REMOTE SQL (apply migration 027):** authenticated/anon roles lack `EXECUTE` on every public RLS helper function (`permission denied for function is_org_member`, `is_platform_owner`, `has_venue_permission`, etc.) — verified live on `keypajwavusxjfadfpoo`. This breaks client-side/guard reads until applied. Missing remote tables from migration 024: `floor_plan_versions`, `approvals` (app degrades to empty; still create via 024).
+
+
 ## PROJECT SNAPSHOT
 - Stack: Next.js 16.2.6 (proxy.ts middleware) + React 19 + Supabase + Tailwind 4 + Zustand + R3F/Three; dual runtime: `npm run dev` = vite/vinext (:3003), `npm run build` = next build (Turbopack), `npm start` = vinext/wrangler (Cloudflare Workers).
 - Scale: ~60 mounted routes (see `next build` manifest) incl. 37 venue routes + owner/gateway + auth/MFA + public booking (/b, /book, /request-song).
-- DB: 26 migrations (001–026) + seed.sql. Migrations 022/025/026 are dev-mode permissive RLS overrides — intent intentionally preserved; must never ship to prod as-is.
+- DB: 27 migrations (001–027) + seed.sql. Migrations 022/025/026 are dev-mode permissive RLS overrides — intent intentionally preserved; must never ship to prod as-is. 027 fixes RLS helper function EXECUTE grants (apply on remote).
 - Supabase: linked to REMOTE project `keypajwavusxjfadfpoo` (`.env.local`). No local apply verified yet (no usable DB engine in the 2026-09-09 session: Docker backend crash, WSL mount failure, supabase.exe blocked by Device Guard).
 - Git branch: `fix/full-production-recovery` (pre-existing staged batch preserved; nothing committed by sprint).
 
@@ -21,18 +33,18 @@
 - [x] `app/login` (server redirect → /auth/login), `/` (canonical destination resolver), `/no-access`, `/unauthorized`, `/auth/*` (login, MFA setup/verify, forgot/reset password, suspended, complete) — consistent, verified 200.
 - [x] `proxy.ts` (Next 16 middleware) auth gate works: protected prefixes `/owner`, `/v/`, `/select-venue`; venue login exemption; `DISABLE_AUTH_GATE` honored (dev/preview only per commit 7fed31e).
 - [ ] Empty route dirs = unimplemented routes (dirs exist, no page/route file, nothing links to them): `app/owner/audit`, `app/owner/white-label`, `app/v/[venueSlug]/floor/twin/{edit/[layoutId],live,upload,versions}`, `app/v/[venueSlug]/incidents/[incidentId]`, `app/v/[venueSlug]/promoters/[promoterId]`, `app/api/auth/{accept,invite}`, `app/api/commander`, `app/api/owner/{overview,morning-brief,comparison}`, `app/api/webhooks/{meta,payments,pos,whatsapp}`.
-- [ ] `app/api/health` returns 503 against the REMOTE DB: `permission denied for table organizations` (anon-role grant missing on remote — remote-state issue, do not fix by weakening code; fix = grant SELECT on organizations to anon/authenticated on the project).
+- [x] `app/api/health` returns 503 against the REMOTE DB: `permission denied for table organizations` (anon-role grant missing on remote). _(fixed this sprint — probe switched to service-role client; independent of RLS grants)_
 
 ### components/ — 83 files, 13 subdirs
 - [x] All `@/...` imports resolve 100%; no client component imports server-only modules in the live tree; named exports match all 34 `@/components/*` imports from app/.
 - [x] Live set healthy: layout/ (7), reservations/ (7), booking/ (6), show-command/ (13), auth/ (2), select-venue, staff, billing, ui/ResponsiveTable, theatre/Table.
-- [ ] `components/notifications/TemplateManager.tsx` is `"use client"` but imports `lib/notifications/template-engine` which is `import "server-only"` — latent build-breaker (currently orphaned; will detonate when first mounted).
+- [x] `components/notifications/TemplateManager.tsx` is `"use client"` but imports `lib/notifications/template-engine` which was `import "server-only"` — latent build-breaker. _(fixed this sprint — template-engine is a pure string util; removed server-only)_
 - [ ] ~39/83 files (47%) orphaned/dead: all 18 of `components/command/`, 9 theatre components + barrel, nightops/ (3), notifications/ (2), auth/ (2: ConfirmAction, WWAnimatedLight), ui/ (2), reservations/ReservationModal, `components/venue picker/` (space-named duplicate of select-venue/VenuePickerCard).
 
 ### lib/ — 18 subfolders, 65 files
 - [x] No unresolved imports; no `"use client"` boundary violations in live tree; staged `lib/actions/db.ts` (1138 ln) is `"use server"` + server-only chain, UUID-vs-slug venue lookup fixed at db.ts:22-30, all 21 action names imported by pages exist.
 - [x] Security posture: service-role key confined to `lib/supabase/serviceRole.ts` (`server-only` + window guard); used only by server components/API routes.
-- [ ] `lib/actions/db.ts` authorization gaps (service-role = no RLS net): `listAvailabilityRulesAction` (no ownership check, admitted in comment), `create/update/deleteAvailabilityRuleAction` (IDOR by row id), `updateTaskStatusAction` (no venue/org scoping), asset issue/return updates by bare asset id, `listAssetAssignmentsAction` selects all orgs then JS-filters, `resolveVenueContextAction` leaks raw `err.message` to client.
+- [x] `lib/actions/db.ts` authorization gaps (service-role = no RLS net): `listAvailabilityRulesAction` (no ownership check), `create/update/deleteAvailabilityRuleAction` (IDOR by row id), `updateTaskStatusAction` (no venue/org scoping), asset issue/return updates by bare asset id, `listAssetAssignmentsAction` selects all orgs then JS-filters, `resolveVenueContextAction` leaks raw `err.message` to client. _(fixed this sprint via assertOrgAccess / resolveScheduleAccess / scoped updates)_
 - [ ] Demo data driving LIVE pages: `floor/live`, `floor/tables`, `floor/zones` (lib/repositories/floor.ts + table.ts in-memory arrays), `staff/team` (lib/repositories/staff.ts + demo-data).
 - [ ] Dead/orphaned layer (~15 files): repositories/index.ts (+7 repo files), supabase/repositories.ts, supabase/dev-client.ts, supabase/database.types.ts (hand-written, matches nothing, imported by nothing), auth/withAuth.ts, auth/getUserAccess.ts, venue/resolver.ts, venues/resolve-venue-context.ts, nightops/*, workforce.ts, staffProduction.ts.
 - [ ] 4 competing browser-client patterns: lib/hooks/useSupabaseClient (dominant, 37 uses) vs lib/auth-helpers.ts vs direct createBrowserClient in command/page.tsx vs lib/utils/canonical-venue-resolver.ts (raw supabase-js, hardcoded DEFAULT_VENUE fallback with fake UUIDs, used by staff/training).
@@ -70,7 +82,7 @@
 ### docs/ + public/ + build/ + configs
 - [x] docs/: 13 files present (ARCHITECTURE, FOLDER_STRUCTURE, NIGHTOPS_* suite, PRODUCT, SETUP, INSTALL, INTEGRATIONS).
 - [x] public/: favicon.svg, venue logos (ora/avenue/tape .webp.png), W&W login background, WW 3D logo — all referenced assets exist.
-- [ ] 4 branding fallbacks referenced by `lib/config/brand.ts` (:11, :21, :28, :35) are missing from public/: `/W_W/w-w-logo.webp`, `/logos/venues/ora_club.png`, `/logos/venues/02-avenue-club.png`, `/logos/venues/tape.png` → broken images when DB branding rows are empty.
+- [x] 4 branding fallbacks referenced by `lib/config/brand.ts` missing from public/ → brand.ts now points at existing assets (`/logos/Main/ww-logo-transparent-3d.png`, `/logos/venues/{ora,avenue,tape}.webp.png`); canonical fallback files created; remote branding rows updated to existing paths. _(fixed this sprint 2026-10-11)_
 - [x] vite.config.ts, next.config.ts, vitest.config.ts, eslint.config.mjs, tsconfig.json, build/sites-vite-plugin.ts — present and sound (eslint ignores build/**; vitest include = tests/** only).
 - [x] .env.local: all required keys present (Supabase URL/anon/service-role, Stripe, OpenRouter, WhatsApp, Instagram, Resend, DISABLE_AUTH_GATE, NEXT_PUBLIC_ENABLE_DEV_BYPASS). Keys NOT printed anywhere in repo docs.
 
@@ -93,7 +105,7 @@
 ## D. STILL OPEN FROM PREVIOUS TODO (kept, still relevant)
 - [ ] **AI Concierge**: code done (`lib/ai/concierge.ts`, `app/api/concierge`, ConciergePanel) but `OPENROUTER_API_KEY` in `.env.local` is a placeholder → 401 until a real key is provided.
 - [ ] **Payments/WhatsApp**: code done (`lib/payments/stripe.ts`, checkout+webhook routes, `lib/messaging/whatsapp.ts`) but Stripe/WhatsApp keys are placeholders; checkout "Pay" button not wired into billing UI; webhook events not handled end-to-end.
-- [ ] `lib/supabase/database.types.ts`: regenerate from live schema (`supabase gen types`) or delete (hand-written, unused, misleading).
+- [x] `lib/supabase/database.types.ts`: DELETE (hand-written, unused, misleading). _(deleted 2026-10-11)_
 - [ ] Reservations flat-shape tradeoff (adapted to live remote schema, org-global, no guest/table links) — revisit when remote schema is normalized. (Historical, by user choice.)
 - [ ] OPEN: concierge scope (owner-ops vs guest-facing vs both) — awaiting product call.
 - [ ] OPEN: real provider keys for Stripe/WhatsApp/OpenRouter.

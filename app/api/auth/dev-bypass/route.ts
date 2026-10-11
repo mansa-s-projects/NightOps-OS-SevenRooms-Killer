@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 /**
@@ -9,11 +9,33 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
  * /auth/login → Dev Bypass → W&W Owner identity → /owner/gateway
  * → Access to ORA, Avenue, Black Tape venues
  *
- * Only works when NODE_ENV=development or DISABLE_AUTH_GATE=true
+ * Only active when the environment EXPLICITLY opts in:
+ * - NEXT_PUBLIC_ENABLE_DEV_BYPASS === "true", AND
+ * - NOT production, OR DISABLE_AUTH_GATE === "true"
+ * This prevents accidental exposure of a service-role-powered owner session
+ * on production deployments.
  */
-export async function POST(request: NextRequest) {
-  // Dev bypass enabled globally for testing
-  // In production, use with caution
+function isDevBypassAllowed(): boolean {
+  const enabled = process.env.NEXT_PUBLIC_ENABLE_DEV_BYPASS === "true";
+  if (!enabled) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  return process.env.DISABLE_AUTH_GATE === "true";
+}
+
+export async function POST() {
+  if (!isDevBypassAllowed()) {
+    console.warn(
+      "[dev-bypass] Rejected: dev bypass is not enabled in this environment",
+      { nodeEnv: process.env.NODE_ENV }
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Dev bypass is not enabled in this environment",
+      },
+      { status: 403 }
+    );
+  }
 
   try {
     const serviceRole = createServiceRoleClient();
@@ -88,7 +110,7 @@ export async function POST(request: NextRequest) {
     let actualUserId = DEV_USER_ID;
 
     // Check if user already exists by ID
-    let { data: existingAuth } = await serviceRole.auth.admin.getUserById(DEV_USER_ID);
+    const { data: existingAuth } = await serviceRole.auth.admin.getUserById(DEV_USER_ID);
 
     if (!existingAuth?.user) {
       // Try to create new auth user (will generate its own ID)
@@ -252,7 +274,6 @@ export async function POST(request: NextRequest) {
 
     // 11. Set proper Supabase session cookies
     // Format: sb-{project}-auth-token for access token
-    const expiresAt = new Date(Date.now() + (expiresIn || 3600) * 1000);
     const projectRef = process.env.NEXT_PUBLIC_SUPABASE_URL?.split(".")[0].split("//")[1] || "supabase";
 
     console.log("[dev-bypass] Setting session cookies with project ref:", projectRef);
@@ -317,10 +338,15 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * GET: Show dev bypass status and instructions
+ * GET: Show dev bypass status and instructions (only when enabled)
  */
 export async function GET() {
-  // Dev bypass status check - enabled globally for testing
+  if (!isDevBypassAllowed()) {
+    return NextResponse.json({
+      status: "disabled",
+      message: "Dev bypass is not enabled in this environment",
+    });
+  }
 
   return NextResponse.json({
     status: "ready",

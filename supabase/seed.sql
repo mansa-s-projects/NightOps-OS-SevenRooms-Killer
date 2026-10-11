@@ -21,12 +21,12 @@ on conflict(organization_id,slug) do nothing;
 
 -- ============ BRANDING ============
 insert into public.organization_branding(organization_id,display_name,short_name,primary_logo_path,mark_logo_path,accent,secondary_attribution)
-select id,'W&W Lounge Facilities Management LLC','W&W','/W_W/w-w-logo.webp','/logos/extracted-logos/03-gold-monogram.png','#d8aa55','Powered by NightOps OS'
+select id,'W&W Lounge Facilities Management LLC','W&W','/logos/Main/ww-logo-transparent-3d.png','/logos/extracted-logos/03-gold-monogram.png','#d8aa55','Powered by NightOps OS'
 from public.organizations where slug='w-and-w'
 on conflict(organization_id) do nothing;
 
 insert into public.venue_branding(venue_id,display_name,short_code,logo_path,accent,theme)
-select id,'ORA Club Dubai','ORA',null,'#d9ad61','champagne' from public.venues where slug='ora'
+select id,'ORA Club Dubai','ORA','/logos/venues/ora.webp.png','#d9ad61','champagne' from public.venues where slug='ora'
 on conflict(venue_id) do nothing;
 
 insert into public.venue_branding(venue_id,display_name,short_code,logo_path,accent,theme)

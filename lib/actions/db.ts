@@ -53,6 +53,58 @@ async function verifyVenueAccess(venueIdOrSlug: string) {
   };
 }
 
+/**
+ * Enforces that an authenticated user's auth context grants access to a given
+ * organization (and optionally venue). Throws a safe "Unauthorized" error when
+ * access is denied. All server actions fall back to this because the
+ * service-role client bypasses RLS and therefore provides NO row-level net.
+ */
+function assertOrgAccess(
+  context: Awaited<ReturnType<typeof resolveUserAuthContext>>,
+  organizationId: string,
+  venueId?: string
+) {
+  if (!context) {
+    throw new Error("Unauthorized: Invalid user auth context");
+  }
+  const hasAccess =
+    context.isPlatformOwner ||
+    context.organizationIds.includes(organizationId) ||
+    (!!venueId && context.venueIds.includes(venueId));
+
+  if (!hasAccess) {
+    throw new Error("Unauthorized: Access to this resource is restricted");
+  }
+}
+
+/**
+ * Loads the availability schedule a rule belongs to, then enforces org/venue
+ * access before returning the schedule's org context. Used by the availability
+ * rules actions below because availability_rules has no direct org/venue
+ * columns (ownership is derived via availability_schedules).
+ */
+async function resolveScheduleAccess(scheduleId: string) {
+  const user = await requireUser();
+  const context = await resolveUserAuthContext(user.id);
+  if (!context) {
+    throw new Error("Unauthorized: Invalid user auth context");
+  }
+
+  const supabase = createServiceRoleClient();
+  const { data: schedule, error } = await supabase
+    .from("availability_schedules")
+    .select("id, organization_id, venue_id")
+    .eq("id", scheduleId)
+    .single();
+
+  if (error || !schedule) {
+    throw new Error("Availability schedule not found");
+  }
+
+  assertOrgAccess(context, schedule.organization_id, schedule.venue_id);
+  return { supabase, schedule };
+}
+
 // ── RESERVATIONS ACTIONS ──
 
 export async function listReservationsAction(venueIdOrSlug: string, filters: any = {}) {
@@ -242,9 +294,8 @@ export async function listAvailabilitySchedulesAction(venueIdOrSlug: string) {
 }
 
 export async function listAvailabilityRulesAction(scheduleId: string) {
-  // scheduleId is checked via RLS or queries, but since we are service role:
-  const user = await requireUser();
-  const supabase = createServiceRoleClient();
+  // Service-role client bypasses RLS, so org/venue access is enforced explicitly
+  const { supabase } = await resolveScheduleAccess(scheduleId);
 
   const { data, error } = await supabase
     .from("availability_rules")
@@ -359,13 +410,14 @@ export async function deleteAvailabilityScheduleAction(venueIdOrSlug: string, id
 }
 
 export async function updateAvailabilityRuleAction(id: string, input: any) {
-  const user = await requireUser();
-  const supabase = createServiceRoleClient();
+  // Prevent IDOR: resolve the schedule the rule belongs to and enforce access
+  const { supabase, schedule } = await resolveScheduleAccessFromRule(id);
 
   const { data, error } = await supabase
     .from("availability_rules")
     .update(input)
     .eq("id", id)
+    .eq("schedule_id", schedule.id)
     .select()
     .single();
 
@@ -374,8 +426,11 @@ export async function updateAvailabilityRuleAction(id: string, input: any) {
 }
 
 export async function createAvailabilityRuleAction(input: any) {
-  const user = await requireUser();
-  const supabase = createServiceRoleClient();
+  // Prevent cross-org writes: the rule must belong to a schedule the user can access
+  const scheduleId = input?.schedule_id;
+  if (!scheduleId) throw new Error("schedule_id is required");
+
+  const { supabase } = await resolveScheduleAccess(scheduleId);
 
   const { data, error } = await supabase
     .from("availability_rules")
@@ -388,16 +443,42 @@ export async function createAvailabilityRuleAction(input: any) {
 }
 
 export async function deleteAvailabilityRuleAction(id: string) {
-  const user = await requireUser();
-  const supabase = createServiceRoleClient();
+  // Prevent IDOR: resolve the schedule the rule belongs to and enforce access
+  const { supabase, schedule } = await resolveScheduleAccessFromRule(id);
 
   const { error } = await supabase
     .from("availability_rules")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .eq("schedule_id", schedule.id);
 
   if (error) throw new Error(error.message);
   return { success: true };
+}
+
+/**
+ * Resolves the availability schedule for a rule id, enforcing org/venue access.
+ */
+async function resolveScheduleAccessFromRule(ruleId: string) {
+  const user = await requireUser();
+  const context = await resolveUserAuthContext(user.id);
+  if (!context) {
+    throw new Error("Unauthorized: Invalid user auth context");
+  }
+
+  const supabase = createServiceRoleClient();
+  const { data: rule, error: ruleErr } = await supabase
+    .from("availability_rules")
+    .select("schedule_id")
+    .eq("id", ruleId)
+    .single();
+
+  if (ruleErr || !rule) {
+    throw new Error("Availability rule not found");
+  }
+
+  const { schedule } = await resolveScheduleAccess(rule.schedule_id);
+  return { supabase, schedule };
 }
 
 export async function getDashboardDataAction(venueIdOrSlug: string) {
@@ -481,7 +562,17 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   if (approvalsResult.status === "fulfilled" && !approvalsResult.value.error) {
     result.approvals = approvalsResult.value.data || [];
   } else {
-    result.approvalsError = approvalsResult.status === "fulfilled" ? approvalsResult.value.error?.message : "Failed to load approvals";
+    const msg =
+      approvalsResult.status === "fulfilled"
+        ? approvalsResult.value.error?.message
+        : "Failed to load approvals";
+    // Table may not exist yet on some environments (created in migration 024).
+    // Treat a missing table as "no approvals" instead of a dashboard error.
+    if (msg && (msg.includes("42P01") || msg.includes("Could not find the table"))) {
+      result.approvals = [];
+    } else {
+      result.approvalsError = msg || "Failed to load approvals";
+    }
   }
 
   if (incidentsResult.status === "fulfilled" && !incidentsResult.value.error) {
@@ -499,7 +590,13 @@ export async function resolveVenueContextAction(venueSlug: string) {
     const { venueId, organizationId } = await verifyVenueAccess(venueSlug);
     return { success: true, venueId, organizationId };
   } catch (err: any) {
-    return { success: false, error: err.message };
+    // Never leak raw server/database error strings to the client.
+    console.error("[resolveVenueContextAction] Failed:", err);
+    const raw = String(err?.message || "");
+    const safe = raw.startsWith("Unauthorized:")
+      ? raw
+      : "Failed to resolve venue context";
+    return { success: false, error: safe };
   }
 }
 
@@ -683,7 +780,7 @@ export async function createTaskAction(venueIdOrSlug: string, input: any) {
 }
 
 export async function updateTaskStatusAction(venueIdOrSlug: string, taskId: string, status: string) {
-  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
 
   const updates: any = {
     status,
@@ -699,6 +796,8 @@ export async function updateTaskStatusAction(venueIdOrSlug: string, taskId: stri
     .from("staff_tasks")
     .update(updates)
     .eq("id", taskId)
+    .eq("venue_id", venueId)
+    .eq("organization_id", organizationId)
     .select()
     .single();
 
@@ -768,12 +867,13 @@ export async function createPayrollPeriodAction(venueIdOrSlug: string, start: st
 }
 
 export async function lockPayrollPeriodAction(venueIdOrSlug: string, periodId: string) {
-  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
 
   const { data, error } = await supabase
     .from("payroll_periods")
     .update({ status: "locked" })
     .eq("id", periodId)
+    .eq("organization_id", organizationId)
     .select()
     .single();
 
@@ -831,6 +931,8 @@ export async function listAssetAssignmentsAction(venueIdOrSlug: string) {
         size
       )
     `)
+    // Server-side organization filter on the embedded asset (not client-side JS)
+    .eq("staff_assets.organization_id", organizationId)
     .order("issued_at", { ascending: false });
 
   if (error) {
@@ -838,7 +940,7 @@ export async function listAssetAssignmentsAction(venueIdOrSlug: string) {
     throw new Error(error.message);
   }
 
-  // Filter organization context dynamically in JS
+  // Belt-and-braces: also drop any rows whose asset org doesn't match
   const filtered = (data || []).filter(
     (item: any) => item.staff_assets?.organization_id === organizationId
   );
@@ -872,7 +974,24 @@ export async function addAssetInventoryAction(venueIdOrSlug: string, input: any)
 }
 
 export async function issueAssetAction(venueIdOrSlug: string, input: any) {
-  const { supabase, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  // Prevent assigning an asset that belongs to another organization
+  if (!input?.asset_id) throw new Error("asset_id is required");
+
+  const { data: asset, error: assetErr } = await supabase
+    .from("staff_assets")
+    .select("id, status, organization_id")
+    .eq("id", input.asset_id)
+    .single();
+
+  if (assetErr || !asset) throw new Error("Asset not found");
+  if (asset.organization_id !== organizationId) {
+    throw new Error("Unauthorized: Asset does not belong to this organization");
+  }
+  if (asset.status === "assigned") {
+    throw new Error("Asset is already assigned");
+  }
 
   const record = {
     ...input,
@@ -888,11 +1007,12 @@ export async function issueAssetAction(venueIdOrSlug: string, input: any) {
 
   if (error) throw new Error(error.message);
 
-  // Update asset status
+  // Update asset status (scoped to this organization)
   await supabase
     .from("staff_assets")
     .update({ status: "assigned" })
-    .eq("id", input.asset_id);
+    .eq("id", input.asset_id)
+    .eq("organization_id", organizationId);
 
   return data;
 }
@@ -903,7 +1023,26 @@ export async function returnAssetAction(
   condition: string,
   damageNotes?: string
 ) {
-  const { supabase, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+
+  // Verify the assignment's asset belongs to this organization before touching it
+  const { data: assignment, error: assignmentErr } = await supabase
+    .from("asset_assignments")
+    .select("id, asset_id, staff_id")
+    .eq("id", assignmentId)
+    .single();
+
+  if (assignmentErr || !assignment) throw new Error("Assignment not found");
+
+  const { data: staffProfile } = await supabase
+    .from("staff_profiles")
+    .select("organization_id")
+    .eq("id", assignment.staff_id)
+    .single();
+
+  if (!staffProfile || staffProfile.organization_id !== organizationId) {
+    throw new Error("Unauthorized: Assignment does not belong to this organization");
+  }
 
   const { data, error } = await supabase
     .from("asset_assignments")
@@ -926,7 +1065,8 @@ export async function returnAssetAction(
   await supabase
     .from("staff_assets")
     .update({ status: newStatus })
-    .eq("id", assetId);
+    .eq("id", assetId)
+    .eq("organization_id", organizationId);
 
   return data;
 }
