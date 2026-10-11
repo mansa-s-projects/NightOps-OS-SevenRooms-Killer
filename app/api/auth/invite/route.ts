@@ -10,3 +10,10 @@ export async function POST() {
     { status: 410 }
   );
 }
+
+export async function GET() {
+  return NextResponse.json(
+    { ok: false, message: "Use /api/invitations/create instead." },
+    { status: 410 }
+  );
+}

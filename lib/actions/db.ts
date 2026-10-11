@@ -105,6 +105,88 @@ async function resolveScheduleAccess(scheduleId: string) {
   return { supabase, schedule };
 }
 
+// ── RESERVATIONS: LIVE DB SHAPE ADAPTER ──
+// The live `reservations` table is guest-FK shaped (guest_id -> guest_profiles),
+// while the UI consumes a flat shape (guest_name, contact_phone, guest_count...).
+// These helpers translate between the two so the modules work on the real DB.
+
+const RESERVATIONS_DB_COLUMNS = new Set([
+  "id", "organization_id", "venue_id", "night_session_id", "guest_id", "table_id",
+  "source", "source_ref", "party_size", "arrival_at", "minimum_spend",
+  "deposit_amount", "status", "notes", "created_by", "created_at",
+]);
+
+/** Picks only real columns of `reservations` from an arbitrary input object. */
+function sanitizeReservationInput(input: Record<string, any>): Record<string, any> {
+  const record: Record<string, any> = {};
+  for (const key of Object.keys(input || {})) {
+    if (RESERVATIONS_DB_COLUMNS.has(key)) record[key] = input[key];
+  }
+  if (record.party_size == null) {
+    record.party_size = Number(input?.guest_count) || 1; // party_size NOT NULL
+  }
+  if (record.source == null) {
+    record.source = input?.source || "staff"; // source NOT NULL
+  }
+  return record;
+}
+
+/** Maps a remote reservation row (with embedded guest_profiles) to the flat UI shape. */
+function mapReservationRow(row: any) {
+  const g = row?.guest_profiles ?? null;
+  const arrival = row?.arrival_at ? new Date(row.arrival_at) : null;
+  return {
+    ...row,
+    guest_name: g?.full_name ?? null,
+    contact_phone: g?.phone ?? null,
+    contact_email: g?.email ?? null,
+    guest_count: row?.party_size ?? null,
+    reservation_time: arrival
+      ? arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : null,
+  };
+}
+
+/** Finds an org-scoped guest by phone/email, or creates one (best-effort). */
+async function resolveOrCreateGuest(
+  supabase: any,
+  organizationId: string,
+  input: Record<string, any>
+): Promise<string> {
+  const guestName = String(input?.guest_name || "Guest").trim();
+  const phone = input?.contact_phone || null;
+  const email = input?.contact_email || null;
+
+  if (input?.guest_id) return String(input.guest_id);
+
+  if (phone || email) {
+    let q = supabase
+      .from("guest_profiles")
+      .select("id")
+      .eq("organization_id", organizationId);
+    if (phone) q = q.eq("phone", phone);
+    else if (email) q = q.eq("email", email);
+    const { data: existing } = await q.maybeSingle();
+    if (existing?.id) return existing.id;
+  }
+
+  const { data: created, error } = await supabase
+    .from("guest_profiles")
+    .insert({
+      organization_id: organizationId,
+      full_name: guestName,
+      phone: phone || null,
+      email: email || null,
+    })
+    .select("id")
+    .single();
+
+  if (error || !created) {
+    throw new Error("Failed to create guest profile");
+  }
+  return created.id;
+}
+
 // ── RESERVATIONS ACTIONS ──
 
 export async function listReservationsAction(venueIdOrSlug: string, filters: any = {}) {
@@ -112,7 +194,7 @@ export async function listReservationsAction(venueIdOrSlug: string, filters: any
 
   let query = supabase
     .from("reservations")
-    .select("*")
+    .select(`*, guest_profiles:guest_id (id, full_name, phone, email)`)
     .eq("venue_id", venueId)
     .order("arrival_at", { ascending: false });
 
@@ -125,26 +207,37 @@ export async function listReservationsAction(venueIdOrSlug: string, filters: any
   if (filters.dateTo) {
     query = query.lte("arrival_at", `${filters.dateTo}T23:59:59`);
   }
-  if (filters.search) {
-    const searchTerm = `%${filters.search}%`;
-    query = query.or(
-      `guest_name.ilike.${searchTerm},contact_phone.ilike.${searchTerm},contact_email.ilike.${searchTerm},notes.ilike.${searchTerm},conversation_summary.ilike.${searchTerm}`
-    );
-  }
   if (filters.tableId) {
     query = query.eq("table_id", filters.tableId);
   }
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return data || [];
+
+  let rows = (data || []).map(mapReservationRow);
+
+  // Search applied in-memory over the joined guest columns (the live schema has
+  // no flat guest_name/contact_phone columns to OR over server-side).
+  if (filters.search) {
+    const term = String(filters.search).toLowerCase();
+    rows = rows.filter((r: any) =>
+      [r.guest_name, r.contact_phone, r.contact_email, r.notes, r.source_ref].some(
+        (v) => typeof v === "string" && v.toLowerCase().includes(term)
+      )
+    );
+  }
+
+  return rows;
 }
 
 export async function createReservationAction(venueIdOrSlug: string, input: any) {
   const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
 
-  const record = {
-    ...input,
+  const guestId = await resolveOrCreateGuest(supabase, organizationId, input);
+
+  const record: any = {
+    ...sanitizeReservationInput(input),
+    guest_id: guestId,
     venue_id: venueId,
     organization_id: organizationId,
     created_at: new Date().toISOString(),
@@ -153,39 +246,22 @@ export async function createReservationAction(venueIdOrSlug: string, input: any)
   const { data, error } = await supabase
     .from("reservations")
     .insert([record])
-    .select()
+    .select(`*, guest_profiles:guest_id (full_name, phone, email)`)
     .single();
 
   if (error) throw new Error(error.message);
-  return data;
+  return mapReservationRow(data);
 }
 
 export async function updateReservationAction(venueIdOrSlug: string, id: string, input: any) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
 
-  const { data, error } = await supabase
-    .from("reservations")
-    .update(input)
-    .eq("id", id)
-    .eq("venue_id", venueId)
-    .select()
-    .single();
+  const hasGuestFields =
+    input?.guest_name || input?.contact_phone || input?.contact_email || input?.guest_id;
 
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-export async function updateReservationStatusAction(venueIdOrSlug: string, id: string, statusUpdate: any) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
-
-  const record: any = {
-    status: statusUpdate.status,
-    status_changed_at: statusUpdate.status_changed_at || new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-
-  if (statusUpdate.changed_by) {
-    record.status_changed_by = statusUpdate.changed_by;
+  const record: any = sanitizeReservationInput(input);
+  if (hasGuestFields) {
+    record.guest_id = await resolveOrCreateGuest(supabase, organizationId, input);
   }
 
   const { data, error } = await supabase
@@ -193,11 +269,29 @@ export async function updateReservationStatusAction(venueIdOrSlug: string, id: s
     .update(record)
     .eq("id", id)
     .eq("venue_id", venueId)
-    .select()
+    .select(`*, guest_profiles:guest_id (full_name, phone, email)`)
     .single();
 
   if (error) throw new Error(error.message);
-  return data;
+  return mapReservationRow(data);
+}
+
+export async function updateReservationStatusAction(venueIdOrSlug: string, id: string, statusUpdate: any) {
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+
+  // The live table only has a `status` column (no status_changed_at/updated_at).
+  const record: any = { status: statusUpdate.status };
+
+  const { data, error } = await supabase
+    .from("reservations")
+    .update(record)
+    .eq("id", id)
+    .eq("venue_id", venueId)
+    .select(`*, guest_profiles:guest_id (full_name, phone, email)`)
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapReservationRow(data);
 }
 
 export async function deleteReservationAction(venueIdOrSlug: string, id: string) {
@@ -218,7 +312,7 @@ export async function getReservationSummaryStatsAction(venueIdOrSlug: string) {
 
   const { data, error } = await supabase
     .from("reservations")
-    .select("status, guest_count, minimum_spend, deposit_amount")
+    .select("status, party_size, minimum_spend, deposit_amount")
     .eq("venue_id", venueId);
 
   if (error) throw new Error(error.message);
@@ -233,7 +327,7 @@ export async function getReservationSummaryStatsAction(venueIdOrSlug: string) {
   const paid = rows.filter((r: any) => ["paid", "completed"].includes(r.status)).length;
   const expectedGuests = rows
     .filter((r: any) => !["cancelled", "no_show"].includes(r.status))
-    .reduce((sum: number, r: any) => sum + (r.guest_count || 0), 0);
+    .reduce((sum: number, r: any) => sum + (r.party_size || r.guest_count || 0), 0);
   const estimatedRevenue = rows
     .filter((r: any) => !["cancelled", "no_show"].includes(r.status))
     .reduce((sum: number, r: any) => sum + ((r.minimum_spend || 0) + (r.deposit_amount || 0)), 0);
@@ -485,38 +579,38 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
   const today = new Date().toISOString().split("T")[0];
 
-  // 1. Reservations Today
+  // 1. Reservations Today (guest-FK table, embedded guest data, mapped to flat shape)
   const reservationsPromise = supabase
     .from("reservations")
-    .select("id, guest_name, party_size, reservation_time, status, guest_count")
+    .select(`id, guest_id, party_size, arrival_at, status, guest_profiles:guest_id (full_name, phone, email)`)
     .eq("venue_id", venueId)
     .gte("arrival_at", `${today}T00:00:00`)
     .lte("arrival_at", `${today}T23:59:59`)
-    .order("reservation_time", { ascending: true });
+    .order("arrival_at", { ascending: true });
 
-  // 2. Floor tables
+  // 2. Floor tables (live table has no status column; count only)
   const tablesPromise = supabase
     .from("floor_tables")
-    .select("id, status")
+    .select("id")
     .eq("venue_id", venueId);
 
-  // 3. Staff Shifts
+  // 3. Staff Shifts (embed profile -> full_name; live table has employment_status)
   const shiftsPromise = supabase
     .from("shifts")
-    .select("id, staff_id, staff_profiles:staff_id(full_name, employment_type), status")
+    .select(`id, staff_id, status, staff_profiles:staff_id (profile:profile_id (full_name), employment_status)`)
     .eq("venue_id", venueId);
 
-  // 4. Approvals
+  // 4. Approvals (live table is approval_requests; requester via profiles)
   const approvalsPromise = supabase
-    .from("approvals")
-    .select("id, title, requested_by, created_at")
+    .from("approval_requests")
+    .select(`id, request_type, requester_id, created_at, profiles:requester_id (full_name)`)
     .eq("venue_id", venueId)
     .eq("status", "pending");
 
-  // 5. Incidents
+  // 5. Incidents (live table has no title column; use category)
   const incidentsPromise = supabase
     .from("incidents")
-    .select("id, title, severity, location, created_at")
+    .select("id, category, severity, location, status, created_at")
     .eq("venue_id", venueId)
     .eq("status", "open");
 
@@ -542,7 +636,7 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   };
 
   if (resResult.status === "fulfilled" && !resResult.value.error) {
-    result.reservations = resResult.value.data || [];
+    result.reservations = (resResult.value.data || []).map(mapReservationRow);
   } else {
     result.reservationsError = resResult.status === "fulfilled" ? resResult.value.error?.message : "Failed to load reservations";
   }
@@ -554,20 +648,30 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   }
 
   if (shiftsResult.status === "fulfilled" && !shiftsResult.value.error) {
-    result.shifts = shiftsResult.value.data || [];
+    result.shifts = (shiftsResult.value.data || []).map((s: any) => ({
+      ...s,
+      // Dashboard + UI read `staff_profiles.full_name` / `employment_type`
+      staff_profiles: {
+        full_name: s.staff_profiles?.profile?.full_name || "Unknown",
+        employment_type: s.staff_profiles?.employment_status || "",
+      },
+    }));
   } else {
     result.shiftsError = shiftsResult.status === "fulfilled" ? shiftsResult.value.error?.message : "Failed to load shifts";
   }
 
   if (approvalsResult.status === "fulfilled" && !approvalsResult.value.error) {
-    result.approvals = approvalsResult.value.data || [];
+    result.approvals = (approvalsResult.value.data || []).map((a: any) => ({
+      id: a.id,
+      title: a.request_type,
+      requested_by: a.profiles?.full_name || "",
+      created_at: a.created_at,
+    }));
   } else {
     const msg =
       approvalsResult.status === "fulfilled"
         ? approvalsResult.value.error?.message
         : "Failed to load approvals";
-    // Table may not exist yet on some environments (created in migration 024).
-    // Treat a missing table as "no approvals" instead of a dashboard error.
     if (msg && (msg.includes("42P01") || msg.includes("Could not find the table"))) {
       result.approvals = [];
     } else {
@@ -576,7 +680,13 @@ export async function getDashboardDataAction(venueIdOrSlug: string) {
   }
 
   if (incidentsResult.status === "fulfilled" && !incidentsResult.value.error) {
-    result.incidents = incidentsResult.value.data || [];
+    result.incidents = (incidentsResult.value.data || []).map((i: any) => ({
+      id: i.id,
+      title: i.category,
+      severity: i.severity,
+      location: i.location,
+      created_at: i.created_at,
+    }));
   } else {
     result.incidentsError = incidentsResult.status === "fulfilled" ? incidentsResult.value.error?.message : "Failed to load incidents";
   }
@@ -813,7 +923,7 @@ export async function listPayrollPeriodsAction(venueIdOrSlug: string) {
     .from("payroll_periods")
     .select("*")
     .eq("organization_id", organizationId)
-    .order("start_date", { ascending: false });
+    .order("period_start", { ascending: false });
 
   if (error) throw new Error(error.message);
   return data || [];
@@ -850,8 +960,8 @@ export async function createPayrollPeriodAction(venueIdOrSlug: string, start: st
 
   const record = {
     organization_id: organizationId,
-    start_date: start,
-    end_date: end,
+    period_start: start,
+    period_end: end,
     status: "open",
     created_at: new Date().toISOString(),
   };
@@ -1082,6 +1192,11 @@ export async function listPromotersAction(venueIdOrSlug: string) {
     .eq("venue_id", venueId);
 
   const staffIds = assignments?.map((a: any) => a.staff_id) || [];
+
+  // Guard: `.in()` with an empty array is rejected by PostgREST
+  if (staffIds.length === 0) {
+    return [];
+  }
 
   // 2. Fetch promoters details
   const { data, error } = await supabase
