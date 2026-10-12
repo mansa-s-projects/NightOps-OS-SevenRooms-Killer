@@ -104,11 +104,14 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
 ## 7. GitHub and Deployment
 
 - Branch: `fix/full-production-recovery`
-- Commit: `1378e17eee425ce1455df8132e489c732745eaba` (pushed to
+- Final commit: `65a902cc516e8ae40b46ce39c4a8842070c55909` (pushed to
   `https://github.com/mansa-s-projects/NightOps-OS-SevenRooms-Killer.git`)
 - Pull request: https://github.com/mansa-s-projects/NightOps-OS-SevenRooms-Killer/pull/4 (OPEN)
-- Vercel: project `night-ops-os-seven-rooms-killer` linked (Preview
-  deployments active); Agent Review for PR #4 **pending** at time of writing.
-- Blocker: preview URL recorded once the pending deployment completes.
+- Vercel checks on PR #4: **`Vercel` pass** (Deployment has completed) and
+  **`Vercel Preview Comments` pass**; `Vercel Agent Review` pending at time of writing.
+- Verified preview URL: **https://night-ops-os-seven-rooms-killer-1upkg2gua.vercel.app**
+  (`/v/ora/staff/team` → 200).
+- Note: an earlier preview build failed transiently with the docs folder
+  included; adding `.vercelignore` (docs/logs excluded) resolved it.
 
 *Generated 2026-10-12.*
