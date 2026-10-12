@@ -52,10 +52,17 @@ export default async function SelectVenuePage() {
 
   let allowedSlugs: string[] = [];
 
+  // All W&W venues so unauthorized siblings can be rendered faded/locked
+  const { data: allVenues } = await serviceRole
+    .from("venues")
+    .select("id, slug, organization_id")
+    .order("name");
+
+  const wwuVenues: { slug: string; organization_id: string }[] = (allVenues || []).filter(
+    (v: any) => Boolean(VENUE_ACCENTS[v.slug] || VENUE_LOCATIONS[v.slug])
+  );
+
   if (user.isPlatformOwner) {
-    const { data: allVenues } = await serviceRole
-      .from("venues")
-      .select("slug");
     allowedSlugs = (allVenues || []).map((v: { slug: string }) => v.slug);
     if (process.env.NODE_ENV === "development") {
       console.log("[select-venue] platform owner: found", allowedSlugs.length, "venues via service role");
@@ -72,8 +79,33 @@ export default async function SelectVenuePage() {
     }
   }
 
+  const allowed = new Set(allowedSlugs);
+
+  // Which venues to render: everything under the orgs the user is affiliated
+  // with (their venue memberships / org memberships). Unauthorized ones are
+  // shown faded + non-clickable.
+  let knownSlugs = allowedSlugs;
+  if (!user.isPlatformOwner) {
+    const relatedOrgIds: string[] = [...memberships.org.map((o) => o.id)];
+    for (const v of wwuVenues) {
+      if (allowed.has(v.slug) && !relatedOrgIds.includes(v.organization_id)) {
+        relatedOrgIds.push(v.organization_id);
+      }
+    }
+    const uniqueOrgIds = Array.from(new Set(relatedOrgIds));
+    if (uniqueOrgIds.length > 0) {
+      const { data: orgVenues } = await serviceRole
+        .from("venues")
+        .select("slug")
+        .in("organization_id", uniqueOrgIds);
+      knownSlugs = Array.from(new Set((orgVenues || []).map((v: any) => v.slug)));
+    }
+  }
+
   const venueDetails: (VenueData | null)[] = await Promise.all(
-    allowedSlugs.map(async (slug) => {
+    knownSlugs.map(async (slug) => {
+      const locked = !allowed.has(slug);
+
       const { data: venue } = await serviceRole
         .from("venues")
         .select("id, name, slug, branding, max_capacity, live_guests, live_staff")
@@ -103,7 +135,9 @@ export default async function SelectVenuePage() {
         capacity: capacityPct,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
-      } satisfies VenueData;
+        locked,
+        venueCount: wwuVenues.length,
+      } as VenueData & { locked: boolean; venueCount: number };
     })
   );
 
@@ -179,7 +213,7 @@ export default async function SelectVenuePage() {
               }} />
               {venues.map((venue) => (
                 <div key={venue.slug} className="min-w-0 overflow-hidden">
-                  <VenuePickerCard venue={venue} />
+                  <VenuePickerCard venue={venue} locked={(venue as any)?.locked === true} />
                 </div>
               ))}
             </div>

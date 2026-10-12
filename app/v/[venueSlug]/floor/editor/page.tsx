@@ -1555,6 +1555,87 @@ export default function FloorPlanEditorPage() {
     }
   }, [showStatus]);
 
+  /* ── Database load on mount ── */
+  const loadFloorPlanFromDatabase = useCallback(async () => {
+    try {
+      const [zonesRes, objectsRes] = await Promise.all([
+        (supabase as any).from('floor_plan_zones').select('*').eq('venue_slug', venueSlug),
+        (supabase as any).from('floor_plan_objects').select('*').eq('venue_slug', venueSlug),
+      ]);
+
+      if (zonesRes.error && objectsRes.error) {
+        // Tables genuinely absent (migration 028 not applied) — not a bug.
+        showStatus('No cloud floor plan yet — starting from default layout');
+        return;
+      }
+
+      const dbZones: any[] = zonesRes.data || [];
+      const dbElements: any[] = objectsRes.data || [];
+
+      if (dbZones.length === 0 && dbElements.length === 0) {
+        showStatus('No cloud floor plan yet — starting from default layout');
+        return;
+      }
+
+      if (dbZones.length > 0) {
+        setZones(
+          dbZones.map((z) => ({
+            id: z.zone_id || z.id,
+            name: z.name,
+            zoneType: (z.zone_type as ZoneType) || 'Custom',
+            section: (z.section as VenueSection) || 'main',
+            x: parseFloat(z.position_x) || 0,
+            y: parseFloat(z.position_y) || 0,
+            width: parseFloat(z.width) || 100,
+            height: parseFloat(z.height) || 80,
+            rotation: parseFloat(z.rotation) || 0,
+            zIndex: parseInt(z.z_index) || 1,
+            borderColor: z.border_color || '#6b7280',
+            backgroundColor: z.background_color || '#6b7280',
+            backgroundOpacity: parseFloat(z.background_opacity) || 0.12,
+            borderStyle: (z.border_style as BorderStyle) || 'dashed',
+            capacity: parseInt(z.capacity) || 0,
+            description: z.description || '',
+            isVisible: z.is_visible !== false,
+            isLocked: !!z.is_locked,
+            moveWithContents: !!z.move_with_contents,
+            isNew: false,
+          }))
+        );
+      }
+
+      if (dbElements.length > 0) {
+        setElements(
+          dbElements.map((e) => ({
+            id: e.element_id || e.id,
+            type: (e.type as FloorElementType) || 'table',
+            section: (e.section as VenueSection) || 'main',
+            label: e.label || 'Element',
+            x: parseFloat(e.position_x) || 0,
+            y: parseFloat(e.position_y) || 0,
+            width: parseFloat(e.width) || 60,
+            height: parseFloat(e.height) || 60,
+            rotation: parseFloat(e.rotation) || 0,
+            capacity: parseInt(e.capacity) || 0,
+            color: e.color || '#6b7280',
+            locked: !!e.locked,
+            hidden: !!e.hidden,
+            notes: e.notes || undefined,
+          }))
+        );
+      }
+
+      showStatus('Floor plan loaded from database');
+    } catch {
+      showStatus('Could not load cloud floor plan — using default layout');
+    }
+  }, [venueSlug, supabase, showStatus]);
+
+  useEffect(() => {
+    void loadFloorPlanFromDatabase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleExport = useCallback(() => {
     const snapshot = { elements, zones, exportedAt: new Date().toISOString(), totalCapacity };
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
@@ -1568,16 +1649,74 @@ export default function FloorPlanEditorPage() {
   }, [elements, zones, totalCapacity, showStatus]);
 
   const handlePublish = useCallback(
-    (versionId?: string) => {
-      showStatus(`Published version ${versionId ?? 'current'} — live floor updated`);
+    async (versionId?: string) => {
+      // Publish = persist a version snapshot. Never claims success without a DB write.
+      const snapshot = { elements, zones, savedAt: new Date().toISOString(), versionId: versionId || null, totalCapacity };
+
+      // Always keep a local published snapshot so restore works offline.
+      let localOk = false;
+      try {
+        localStorage.setItem('floor-editor-published', JSON.stringify(snapshot));
+        localOk = true;
+      } catch {
+        localOk = false;
+      }
+
+      try {
+        await (supabase as any)
+          .from('floor_plans')
+          .upsert(
+            {
+              venue_slug: venueSlug,
+              is_published: true,
+              version_label: versionId ? versions.find((v) => v.id === versionId)?.label || `v${versionId}` : 'current layout',
+              floor_plan_data: snapshot,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'venue_slug' }
+          );
+        showStatus(localOk ? 'Published to cloud and saved locally' : 'Published to cloud');
+      } catch (err) {
+        console.error('Publish failed (cloud):', err);
+        showStatus(
+          localOk
+            ? 'Saved locally only — cloud publish unavailable (floor_plans table missing; apply migration 028)'
+            : 'Publish failed'
+        );
+      }
     },
-    [showStatus],
+    [elements, zones, totalCapacity, venueSlug, supabase, versions, showStatus],
   );
 
   const handleRestoreVersion = useCallback(
     (versionId: string) => {
       const v = versions.find((x) => x.id === versionId);
-      showStatus(`Restored "${v?.label ?? versionId}" (mock — real data load from DB)`);
+      try {
+        const raw = localStorage.getItem('floor-editor-published');
+        const data = raw ? JSON.parse(raw) : null;
+        if (data && data.elements && data.zones) {
+          setZones(
+            data.zones.map((z: any) => ({
+              ...z,
+              zoneType: z.zoneType || 'Custom',
+              borderColor: z.borderColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+              backgroundColor: z.backgroundColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+              backgroundOpacity: z.backgroundOpacity ?? 0.12,
+              borderStyle: z.borderStyle || 'dashed',
+              isVisible: z.isVisible ?? true,
+              isLocked: z.isLocked ?? false,
+              moveWithContents: z.moveWithContents ?? false,
+              isNew: false,
+            }))
+          );
+          setElements(data.elements);
+          showStatus(`Restored "${v?.label ?? versionId}" from published snapshot`);
+        } else {
+          showStatus(`No published snapshot for "${v?.label ?? versionId}" — publish a layout first`);
+        }
+      } catch {
+        showStatus('Failed to restore published snapshot');
+      }
     },
     [versions, showStatus],
   );

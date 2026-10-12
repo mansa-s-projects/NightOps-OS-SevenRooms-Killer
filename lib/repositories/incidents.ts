@@ -11,8 +11,13 @@ export class IncidentsRepository {
     }
   ) {
     try {
+      // NOTE: the `profiles` table is not readable by the anon role on some
+      // deployments. We therefore do NOT embed `profiles:reported_by` in the
+      // main query (that used to fail the whole request with
+      // "permission denied for table profiles"). Reporter names are enriched
+      // in a separate, failure-tolerant step below.
       let query: any = supabase
-        .from('incidents')
+        .from("incidents")
         .select(`
           id,
           organization_id,
@@ -26,37 +31,61 @@ export class IncidentsRepository {
           assigned_to,
           resolution,
           created_at,
-          resolved_at,
-          profiles:reported_by (full_name, email)
+          resolved_at
         `)
-        .eq('organization_id', filters.organizationId)
-        .order('created_at', { ascending: false });
+        .eq("organization_id", filters.organizationId)
+        .order("created_at", { ascending: false });
 
       if (filters.venueId) {
-        query = query.eq('venue_id', filters.venueId);
+        query = query.eq("venue_id", filters.venueId);
       }
 
       if (filters.severity) {
-        query = query.eq('severity', filters.severity);
+        query = query.eq("severity", filters.severity);
       }
 
       if (filters.status) {
-        query = query.eq('status', filters.status);
+        query = query.eq("status", filters.status);
       }
 
       if (filters.dateFrom) {
-        query = query.gte('created_at', `${filters.dateFrom}T00:00:00`);
+        query = query.gte("created_at", `${filters.dateFrom}T00:00:00`);
       }
 
       if (filters.dateTo) {
-        query = query.lte('created_at', `${filters.dateTo}T23:59:59`);
+        query = query.lte("created_at", `${filters.dateTo}T23:59:59`);
       }
 
       const { data, error } = await query;
       if (error) throw error;
-      return data || [];
+
+      const incidents = data || [];
+
+      // Best-effort reporter enrichment — never fails the list if denied.
+      const reporterIds = Array.from(
+        new Set(incidents.map((i: any) => i.reported_by).filter(Boolean))
+      ) as string[];
+
+      if (reporterIds.length > 0) {
+        try {
+          const { data: profiles } = await supabase
+            .from("profiles")
+            .select("id, full_name, email")
+            .in("id", reporterIds);
+          const byId = new Map((profiles || []).map((p: any) => [p.id, p]));
+          return incidents.map((i: any) => ({
+            ...i,
+            profiles: byId.get(i.reported_by) || null,
+          }));
+        } catch (err) {
+          console.warn("[IncidentsRepository] Reporter enrichment skipped:", err);
+          return incidents.map((i: any) => ({ ...i, profiles: null }));
+        }
+      }
+
+      return incidents;
     } catch (error) {
-      console.error('Failed to fetch incidents:', error);
+      console.error("Failed to fetch incidents:", error);
       throw error;
     }
   }
