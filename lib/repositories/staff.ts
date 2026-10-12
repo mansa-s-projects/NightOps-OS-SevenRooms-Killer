@@ -217,7 +217,10 @@ export class StaffRepository {
     const { data, error } = await client.from("staff_profiles").insert(row).select().single();
     if (error) throw new Error(`Failed to create staff member: ${error.message}`);
 
-    static async update(
+    return mapRowToMember(data as StaffRow, venue);
+  }
+
+  static async update(
     id: string,
     input: StaffUpdateInput,
     venue: VenueKey,

@@ -41,13 +41,12 @@ export function AddStaffModal({
   // Try to load roles/departments from Supabase on mount
   useEffect(() => {
     if (!isOpen) return;
-    if (!supabase || !orgId) {
-      // No DB available — use demo data (sets empty arrays, so demo data fallback kicks in)
-      setDbDepartments([]);
-      setDbRoles([]);
-      return;
-    }
+
     (async () => {
+      if (!supabase || !orgId) {
+        // No DB available — leave demo-data fallback in place.
+        return;
+      }
       setFetchingData(true);
       try {
         // Try roles table first, then venue_roles

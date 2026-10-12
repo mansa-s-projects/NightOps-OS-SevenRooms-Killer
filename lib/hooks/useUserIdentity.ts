@@ -61,7 +61,11 @@ export function useUserIdentity(venueSlug?: string) {
   }, [venueSlug]);
 
   useEffect(() => {
-    void refresh();
+    // Defer so state is not set synchronously inside the effect body.
+    const timer = window.setTimeout(() => {
+      void refresh();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [refresh]);
 
   return { identity, loading, error, refresh };

@@ -127,8 +127,11 @@ export function CommandSidebar() {
   // Seed the profile edit form whenever identity refreshes
   useEffect(() => {
     if (identity.profile) {
-      setProfileName(identity.profile.full_name || "");
-      setProfilePhone(identity.profile.phone || "");
+      const timer = window.setTimeout(() => {
+        setProfileName(identity.profile?.full_name || "");
+        setProfilePhone(identity.profile?.phone || "");
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [identity]);
 

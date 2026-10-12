@@ -323,3 +323,140 @@ CREATE TABLE IF NOT EXISTS public.staff (
 CREATE INDEX IF NOT EXISTS idx_028_staff_org ON public.staff(organization_id);
 CREATE INDEX IF NOT EXISTS idx_028_staff_venue ON public.staff(venue_id);
 CREATE INDEX IF NOT EXISTS idx_028_staff_status ON public.staff(status);
+
+-- ------------------------------------------------------------------
+-- 13. ROW LEVEL SECURITY for the new tables
+-- ------------------------------------------------------------------
+ALTER TABLE public.show_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.show_request_tracks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.show_queue_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.show_team_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.show_status_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.now_playing_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.song_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.display_targets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.display_commands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.show_cues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.floor_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.floor_plan_zones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.floor_plan_objects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff ENABLE ROW LEVEL SECURITY;
+
+-- Real membership check: org membership + venue membership + platform owner.
+-- Deliberately references the NEW membership tables so permissive dev
+-- helper functions in public schema cannot open these rows to strangers.
+CREATE OR REPLACE FUNCTION public.active_org_member(org uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organization_memberships om
+    WHERE om.organization_id = org
+      AND om.user_id = auth.uid()
+      AND om.status = 'active'
+  ) OR EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid() AND p.is_platform_owner
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.active_venue_member(v uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.venue_memberships vm
+    WHERE vm.venue_id = v
+      AND vm.user_id = auth.uid()
+      AND vm.status = 'active'
+  ) OR EXISTS (
+    SELECT 1 FROM public.organization_memberships om
+    JOIN public.venues ven ON ven.organization_id = om.organization_id
+    WHERE ven.id = v AND om.user_id = auth.uid() AND om.status = 'active'
+  ) OR EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid() AND p.is_platform_owner
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.active_org_member(uuid) TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.active_venue_member(uuid) TO authenticated, anon, service_role;
+
+-- Org-scoped policies for the new tables
+DO $$ DECLARE
+  tables TEXT[] := ARRAY[
+    'show_requests','show_queue_items','now_playing_sessions','song_requests',
+    'display_targets','display_commands','show_cues','floor_plans',
+    'floor_plan_zones','floor_plan_objects','staff'
+  ];
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY tables LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I_org_all ON %I', t, t);
+    EXECUTE format(
+      'CREATE POLICY %I_org_all ON %I FOR ALL USING (public.active_org_member(organization_id)) WITH CHECK (public.active_org_member(organization_id))',
+      t, t
+    );
+  END LOOP;
+END $$;
+
+-- Child tables scoped via their parent show request
+DO $$ DECLARE
+  pairs TEXT[][] := ARRAY[
+    ARRAY['show_request_tracks','show_request_id','show_requests'],
+    ARRAY['show_team_assignments','show_request_id','show_requests'],
+    ARRAY['show_status_events','show_request_id','show_requests']
+  ];
+  p TEXT[];
+BEGIN
+  FOREACH p SLICE 1 IN ARRAY pairs LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I_parent_all ON %I', p[1], p[1]);
+    EXECUTE format(
+      'CREATE POLICY %I_parent_all ON %I FOR ALL USING (EXISTS (SELECT 1 FROM %I r WHERE r.id = %I.%I AND public.active_org_member(r.organization_id))) WITH CHECK (EXISTS (SELECT 1 FROM %I r WHERE r.id = %I.%I AND public.active_org_member(r.organization_id)))',
+      p[1], p[1], p[3], p[1], p[2], p[3], p[1], p[2]
+    );
+  END LOOP;
+END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.show_requests, public.show_request_tracks, public.show_queue_items,
+  public.show_team_assignments, public.show_status_events, public.now_playing_sessions,
+  public.song_requests, public.display_targets, public.display_commands,
+  public.show_cues, public.floor_plans, public.floor_plan_zones,
+  public.floor_plan_objects, public.staff
+TO authenticated, service_role;
+GRANT SELECT ON
+  public.show_requests, public.show_request_tracks, public.show_queue_items,
+  public.show_team_assignments, public.show_status_events, public.now_playing_sessions,
+  public.song_requests, public.display_targets, public.display_commands,
+  public.show_cues, public.floor_plans, public.floor_plan_zones,
+  public.floor_plan_objects, public.staff
+TO anon;
+
+-- ------------------------------------------------------------------
+-- 14. PROFILES: close the anon grant gap + identity-scoped RLS.
+-- ------------------------------------------------------------------
+-- The rest of the app frequently embeds `profiles` FK joins (reporter name,
+-- staff identity). The anon role previously had no SELECT grant, which made
+-- the whole query fail. Enable RLS on profiles so anon/authenticated access
+-- is identity + membership scoped (self row, org staff, platform owner).
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS profiles_self_all ON public.profiles;
+CREATE POLICY profiles_self_all ON public.profiles
+  FOR ALL USING (id = auth.uid()) WITH CHECK (id = auth.uid());
+
+DROP POLICY IF EXISTS profiles_org_staff_read ON public.profiles;
+CREATE POLICY profiles_org_staff_read ON public.profiles
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.staff_profiles sp
+      WHERE sp.profile_id = profiles.id
+        AND public.active_org_member(sp.organization_id)
+    )
+  );
+
+DROP POLICY IF EXISTS profiles_platform_read ON public.profiles;
+CREATE POLICY profiles_platform_read ON public.profiles
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.is_platform_owner)
+  );
+
+GRANT SELECT ON public.profiles TO anon, authenticated, service_role;
+GRANT UPDATE (full_name, phone, avatar_url) ON public.profiles TO authenticated;
