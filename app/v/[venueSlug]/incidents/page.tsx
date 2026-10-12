@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { IncidentsRepository } from "@/lib/repositories/incidents";
+import { useParams } from "next/navigation";
 import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageWrapper } from "@/components/layout/PageWrapper";
@@ -121,8 +119,6 @@ function IncidentSkeleton() {
 // ── Main Page ───────────────────────────────────────────────────────────────
 export default function IncidentsPage() {
   const params = useParams();
-  const router = useRouter();
-  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
 
   // State
@@ -131,8 +127,6 @@ export default function IncidentsPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
-  const [venueId, setVenueId] = useState("");
-  const [organizationId, setOrganizationId] = useState("");
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -149,72 +143,11 @@ export default function IncidentsPage() {
   // Detail drawer state
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
 
-  // ── Venue Lookup (with 15s timeout) ──────────────────────────────────────
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      if (!cancelled) {
-        setError("Venue lookup timed out. Please try again.");
-        setLoading(false);
-      }
-    }, TIMEOUT_MS);
-
-    (async () => {
-      try {
-        let venueRow: any = null;
-        // Try Supabase first
-        try {
-           
-          const r = await (supabase as any)
-            .from("venues")
-            .select("id, organization_id")
-            .eq("slug", venueSlug)
-            .maybeSingle();
-          venueRow = r.data;
-        } catch {
-          // fall through
-        }
-        // Fallback to API
-        if (!venueRow) {
-          try {
-            const r = await fetch(`/api/venues?slug=${encodeURIComponent(venueSlug)}`);
-            if (r.ok) {
-              const j = await r.json();
-              venueRow = j.venues?.[0];
-            }
-          } catch {
-            // fall through
-          }
-        }
-        if (!cancelled) {
-          if (venueRow) {
-            setVenueId(venueRow.id);
-            setOrganizationId(venueRow.organization_id);
-          } else {
-            setError("Venue not found");
-            setLoading(false);
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          setError("Failed to load venue");
-          setLoading(false);
-        }
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [venueSlug, supabase]);
+  
 
   // ── Load Incidents (with 15s query timeout) ──────────────────────────────
   // Must be defined before the useEffect that calls it
   const loadIncidents = useCallback(async () => {
-    if (!organizationId) return;
     try {
       setLoading(true);
       setError("");
@@ -223,16 +156,27 @@ export default function IncidentsPage() {
         setTimeout(() => reject(new Error("Request timed out")), TIMEOUT_MS)
       );
 
-      const data = await Promise.race([
-        IncidentsRepository.list(supabase, {
-          organizationId,
-          venueId: venueId || undefined,
-          status: statusFilter || undefined,
-        }),
+      const params = new URLSearchParams({ venueSlug });
+      if (statusFilter) params.set("status", statusFilter);
+
+      const result = await Promise.race([
+        fetch(`/api/incidents?${params.toString()}`, { cache: "no-store" }),
         timeoutPromise,
       ]);
 
-      setIncidents((data as Incident[]) || []);
+      if (!result.ok) {
+        let detail = `HTTP ${result.status}`;
+        try {
+          const j = await result.json();
+          if (j.error) detail = j.error;
+        } catch {
+          /* keep HTTP status fallback */
+        }
+        throw new Error(detail);
+      }
+
+      const json = await result.json();
+      setIncidents(json.incidents || []);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load incidents";
       setError(message);
@@ -240,16 +184,16 @@ export default function IncidentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, organizationId, venueId, statusFilter]);
+  }, [venueSlug, statusFilter]);
 
   // ── Trigger load when venue resolved or filter changes ───────────────────
   useEffect(() => {
-    if (organizationId) {
-      loadIncidents();
-    }
-    // Intentionally only trigger on organizationId and statusFilter changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organizationId, statusFilter]);
+    const timer = window.setTimeout(() => {
+      void loadIncidents();
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // Intentionally only trigger on venueSlug and statusFilter changes
+  }, [loadIncidents]);
 
   // ── Quick action: open modal for new incident ────────────────────────────
   const handleQuickAction = useCallback(() => {
@@ -281,41 +225,44 @@ export default function IncidentsPage() {
       }
 
        
-      const { data } = await (supabase as any).auth.getUser();
-       
-      const userId = (data?.user as any)?.id || "";
-
-      try {
-        setSaving(true);
-        setError("");
-
-        if (editingIncident) {
-          await IncidentsRepository.update(supabase, editingIncident.id, organizationId, {
-            resolution: editingIncident.resolution || "",
-          });
-        } else {
-          await IncidentsRepository.create(supabase, {
-            organization_id: organizationId,
-            venue_id: venueId,
-            reported_by: userId,
+const payload = editingIncident
+        ? JSON.stringify({
+            id: editingIncident.id,
+            venueSlug,
+            status: editingIncident.status,
+            resolution: editingIncident.resolution || undefined,
+          })
+        : JSON.stringify({
+            venueSlug,
             category: formData.category,
             severity: formData.severity,
             location: formData.location || undefined,
             description: formData.description,
           });
-        }
+
+      try {
+        setSaving(true);
+        setError("");
+
+        const res = await fetch("/api/incidents", {
+          method: editingIncident ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
 
         setEditingIncident(null);
         setIsModalOpen(false);
         setFormData({ category: "minor_issue", description: "", severity: "low", location: "", people_involved: "" });
         loadIncidents();
-      } catch {
-        setError("Failed to save incident");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to save incident");
       } finally {
         setSaving(false);
       }
     },
-    [editingIncident, organizationId, venueId, formData, supabase, loadIncidents]
+    [editingIncident, venueSlug, formData, loadIncidents]
   );
 
   // ── Resolve incident ─────────────────────────────────────────────────────
@@ -323,12 +270,14 @@ export default function IncidentsPage() {
     async (incident: Incident) => {
       try {
         setError("");
-        await IncidentsRepository.resolve(
-          supabase,
-          incident.id,
-          organizationId,
-          "Resolved by operator"
-        );
+        const res = await fetch("/api/incidents", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: incident.id, venueSlug, status: "resolved", resolution: "Resolved by operator" }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+        void json;
         loadIncidents();
         if (selectedIncident?.id === incident.id) {
           setSelectedIncident(null);
@@ -337,7 +286,7 @@ export default function IncidentsPage() {
         setError("Failed to resolve incident");
       }
     },
-    [supabase, organizationId, loadIncidents, selectedIncident]
+    [venueSlug, loadIncidents, selectedIncident]
   );
 
   // ── Close incident ───────────────────────────────────────────────────────
@@ -345,12 +294,14 @@ export default function IncidentsPage() {
     async (incident: Incident) => {
       try {
         setError("");
-        await IncidentsRepository.update(
-          supabase,
-          incident.id,
-          organizationId,
-          { status: "closed" }
-        );
+        const res = await fetch("/api/incidents", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: incident.id, venueSlug, status: "closed" }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+        void json;
         loadIncidents();
         if (selectedIncident?.id === incident.id) {
           setSelectedIncident(null);
@@ -359,7 +310,7 @@ export default function IncidentsPage() {
         setError("Failed to close incident");
       }
     },
-    [supabase, organizationId, loadIncidents, selectedIncident]
+    [venueSlug, loadIncidents, selectedIncident]
   );
 
   // ── Select incident for detail view ──────────────────────────────────────
@@ -487,7 +438,7 @@ export default function IncidentsPage() {
   }, [selectedIncident]);
 
   // ── Render early states (loading / error when no venue) ──────────────────
-  if (loading && !organizationId) {
+  if (loading) {
     return (
       <section className="workspace">
         <CommandHeader
@@ -503,7 +454,7 @@ export default function IncidentsPage() {
     );
   }
 
-  if (error && !organizationId && !loading) {
+  if (error && !loading) {
     return (
       <section className="workspace">
         <CommandHeader
@@ -516,7 +467,7 @@ export default function IncidentsPage() {
         />
         <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
           <div className="error-state">
-            <PageError message={error} onRetry={() => { setError(""); setLoading(true); setOrganizationId(""); setVenueId(""); }} />
+            <PageError message={error} onRetry={() => { setError(""); setLoading(true); loadIncidents(); }} />
           </div>
         </PageWrapper>
       </section>

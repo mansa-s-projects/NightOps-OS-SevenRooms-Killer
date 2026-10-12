@@ -20,10 +20,19 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
   4. `staff/directory` redirect hardcoded `/v/ora` (venue-isolation bug).
   5. Outreach: `w_elsoud@yahoo.com` has **no** membership in the org that owns
      ORA/Avenue/Black Tape (W&W Lounge FM `242dfa8f…`), so it cannot access the venues.
-- **Critical fixes completed:** DB-backed staff repository; dynamic sidebar
-  identity + account menu + `/api/auth/me`; incidents anon-safe repository;
-  Floor Editor DB load + honest save/publish/restore; migration 028;
-  owner-access preparation script; 12 new automated tests; venue-proof redirect.
+- **Critical fixes completed (2026-10-12 follow-up):** the Incidents page failure
+  was **fully re-diagnosed and root-caused at the database-privilege layer** —
+  repeated `42501 permission denied for function is_org_member` and
+  `42501 permission denied for table incidents` for both anon and authenticated
+  client sessions (the RLS-helper EXECUTE grants from migration 027 were never
+  present on the remote project). A server-side `/api/incidents` API
+  (service-role backend + `resolveUserAuthContext` membership authorization)
+  now powers the page, verified end-to-end (create → resolve → list → 404
+  deny → cleanup). Migration 029 ships the systemic grant repair.
+  Earlier fixes: DB-backed staff repository; dynamic sidebar identity +
+  account menu + `/api/auth/me`; Floor Editor DB load + honest
+  save/publish/restore; migration 028; owner-access preparation script;
+  12+ new automated tests; venue-proof redirect.
 - **Outstanding risks:** migration 028 and the owner membership grant require
   DB credentials / owner approval; the live `staff_profiles` (20 seeded rows in
   the group org) were **not** deleted (approval required).
@@ -52,7 +61,7 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
 | 2 | Staff CRUD did not persist | Same root cause (no DB writes) | `lib/repositories/staff.ts` | repository tests | **PASS** |
 | 3 | `staff/directory` redirected to `/v/ora` | hardcoded slug | `app/v/[venueSlug]/staff/directory/page.tsx` | typecheck/build | **PASS** |
 | 4 | Sidebar identity = email, no menu | identity never resolved | `components/layout/CommandSidebar.tsx`, `app/api/auth/me/route.ts`, `lib/hooks/useUserIdentity.ts`, `app/globals.css` | identity helper tests; live `/api/auth/me` | **PASS** |
-| 5 | "Failed to load incidents" | embedded `profiles:reported_by` join denied for anon | `lib/repositories/incidents.ts` | `tests/repositories/incidents-repository.test.ts` | **PASS** |
+| 5 | "Failed to load incidents" | **DB-privilege gap** (verified live): `42501 permission denied for function is_org_member` + `permission denied for table incidents` for client sessions; migration 027 grants absent remotely | `app/api/incidents/route.ts` (server API), `app/v/[venueSlug]/incidents/page.tsx`, `supabase/migrations/029_grant_rls_helpers_and_tables.sql` | `tests/repositories/incidents-repository.test.ts`; live E2E create→resolve→list→deny→cleanup; `/api/incidents?venueSlug=ora` → 200 | **PASS** (app) / **BLOCKED** (DB grants apply) |
 | 6 | Floor editor not persisted / fake publish | no DB load; publish toast claimed success | `app/v/[venueSlug]/floor/editor/page.tsx` | typecheck/build; runtime route 200 | **PASS** |
 | 7 | Missing DB tables | migrations never applied remotely | `supabase/migrations/028_align_schema_with_app.sql` | SQL idempotent; DDL application **BLOCKED** (no DB credentials) | **BLOCKED** |
 | 8 | w_elsoud owner access | no membership in venue-owning org | `scripts/grant-w-elsoud-owner-access.ts` | dry-run prepared | **BLOCKED** (approval) |
@@ -85,8 +94,9 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
   requires approval**.
 - **Staff Management:** real CRUD (create/update/delete persist to
   `staff_profiles`), duplicate guard, manager/zone/department mapping.
-- **Incidents:** list/create/resolve/close against real table; counters are
-  actual; failures surface an error not an empty array.
+- **Incidents:** page now loads via the authorized server API (service-role
+  backend, membership-verified); create/resolve/close verified live end-to-end;
+  counters are actual org/venue-scoped rows.
 - **Reservations / Show Command / Venue Screens:** data layer audited; the
   tables they target are defined in migration 028 (application required).
 
@@ -94,12 +104,16 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
 
 - Unit/integration (Vitest): **30 passed / 0 failed** (was 18; +12 new).
 - TypeScript `tsc --noEmit`: **PASS**.
-- ESLint: no new errors in touched files (repo has 91 pre-existing errors).
-- Production build `next build`: **PASS** (all 65+ routes compiled).
+- ESLint: 0 errors in touched files (repo keeps 91 pre-existing errors elsewhere).
+- Production build `next build`: **PASS** ("Compiled successfully"; all routes compiled).
 - Live smoke: `/api/auth/me`, `/v/ora/staff/team`, `/v/ora/incidents`,
-  `/v/ora/floor/editor`, `/v/ora/show-command`, `/v/avenue/staff/team` → 200.
-- Remaining critical issues: apply migration 028; owner grant; demo-record
-  cleanup approval; full-session Playwright run in preview.
+  `/v/ora/floor/editor`, `/v/ora/show-command`, `/v/avenue/staff/team` → 200;
+  **`/api/incidents?venueSlug=ora` → 200** (`{"incidents":[],"venue":{…}}`).
+- Incidents lifecycle E2E (live, cleaned up): create 201 → resolve 200 →
+  list found → unknown-venue 404.
+- Remaining critical issues: apply migrations 028 + 029 to the remote DB
+  (no credentials available locally); owner grant; demo-record cleanup
+  approval; full-session Playwright run in preview.
 
 ## 7. GitHub and Deployment
 
