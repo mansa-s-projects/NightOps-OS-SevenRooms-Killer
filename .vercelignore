@@ -1,0 +1,8 @@
+# Vercel build ignore — runtime source only
+docs
+.env.local
+dev-server.log
+dev.log
+*.log
+scripts/_qa-*
+node_modules
