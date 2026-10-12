@@ -118,14 +118,21 @@ Accompanying pull request #4 (`fix/full-production-recovery`).
 ## 7. GitHub and Deployment
 
 - Branch: `fix/full-production-recovery`
-- Final commit: `65a902cc516e8ae40b46ce39c4a8842070c55909` (pushed to
-  `https://github.com/mansa-s-projects/NightOps-OS-SevenRooms-Killer.git`)
+- Final commit: `dad18b7` (local) — contains the verified incidents API + migration 029 + report.
+- Remote branch tip (last successfully pushed): `61307e7` — verified-incidents page at
+  `/v/ora/incidents` loads via the server API against the live DB.
+- **Push BLOCKED (exact reason):** GitHub rejects the push with
+  `remote: You must verify your email address.` (403) — the account
+  `MansaMusaMogule86` has an unverified primary email and GitHub's
+  verified-email push enforcement is now active for this account.
+  Fix requires the owner to complete verification at
+  https://github.com/settings/emails, after which `git push` will succeed.
+  Re-authoring commits with the account's `noreply` email does not bypass the
+  account-level check. No force-push was attempted.
 - Pull request: https://github.com/mansa-s-projects/NightOps-OS-SevenRooms-Killer/pull/4 (OPEN)
-- Vercel checks on PR #4: **`Vercel` pass** (Deployment has completed) and
-  **`Vercel Preview Comments` pass**; `Vercel Agent Review` pending at time of writing.
+- Vercel checks on the last pushed head (`61307e7`): **`Vercel` pass** (Deployment
+  has completed) and **`Vercel Preview Comments` pass**; `Vercel Agent Review` pending.
 - Verified preview URL: **https://night-ops-os-seven-rooms-killer-1upkg2gua.vercel.app**
   (`/v/ora/staff/team` → 200).
-- Note: an earlier preview build failed transiently with the docs folder
-  included; adding `.vercelignore` (docs/logs excluded) resolved it.
 
 *Generated 2026-10-12.*
