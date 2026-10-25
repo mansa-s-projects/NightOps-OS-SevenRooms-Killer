@@ -455,7 +455,7 @@ CREATE TABLE IF NOT EXISTS public.show_cues (
 -- GUEST COMMUNICATION PREFERENCES
 CREATE TABLE IF NOT EXISTS public.guest_communication_preferences (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  guest_id UUID REFERENCES public.guests,
+  guest_id UUID REFERENCES public.guest_profiles,
   email_opt_in BOOLEAN DEFAULT true,
   sms_opt_in BOOLEAN DEFAULT true,
   whatsapp_opt_in BOOLEAN DEFAULT true,
@@ -623,3 +623,4 @@ BEGIN
 END $$;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated, service_role;
+

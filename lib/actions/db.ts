@@ -1,5 +1,6 @@
 "use server";
 
+import { assertScopedPermission } from "@/lib/auth/scoped-permissions";
 import { requireUser } from "@/lib/auth/guards";
 import { resolveUserAuthContext } from "@/lib/auth/canonical-resolver";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
@@ -8,11 +9,11 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
  * Checks if the current authenticated user has access to the requested venue.
  * Returns the verified user context and organization/venue IDs.
  */
-async function verifyVenueAccess(venueIdOrSlug: string) {
+async function verifyVenueAccess(venueIdOrSlug: string, permission?: string) {
   const user = await requireUser();
   const context = await resolveUserAuthContext(user.id);
   
-  if (!context) {
+  if (!context || context.suspendedAt) {
     throw new Error("Unauthorized: Invalid user auth context");
   }
 
@@ -43,6 +44,8 @@ async function verifyVenueAccess(venueIdOrSlug: string) {
     throw new Error("Unauthorized: Access to this venue is restricted");
   }
 
+  if (permission) await assertScopedPermission(context, venue.organization_id, venue.id, permission);
+
   return {
     user,
     context,
@@ -64,7 +67,7 @@ function assertOrgAccess(
   organizationId: string,
   venueId?: string
 ) {
-  if (!context) {
+  if (!context || context.suspendedAt) {
     throw new Error("Unauthorized: Invalid user auth context");
   }
   const hasAccess =
@@ -83,10 +86,10 @@ function assertOrgAccess(
  * rules actions below because availability_rules has no direct org/venue
  * columns (ownership is derived via availability_schedules).
  */
-async function resolveScheduleAccess(scheduleId: string) {
+async function resolveScheduleAccess(scheduleId: string, permission = "floor.read") {
   const user = await requireUser();
   const context = await resolveUserAuthContext(user.id);
-  if (!context) {
+  if (!context || context.suspendedAt) {
     throw new Error("Unauthorized: Invalid user auth context");
   }
 
@@ -102,7 +105,14 @@ async function resolveScheduleAccess(scheduleId: string) {
   }
 
   assertOrgAccess(context, schedule.organization_id, schedule.venue_id);
+  await assertScopedPermission(context, schedule.organization_id, schedule.venue_id, permission);
   return { supabase, schedule };
+}
+
+
+function mutableFields(input: Record<string, any>) {
+  const protectedKeys = new Set(["id", "organization_id", "venue_id", "schedule_id", "created_by", "created_at"]);
+  return Object.fromEntries(Object.entries(input || {}).filter(([key]) => !protectedKeys.has(key)));
 }
 
 // ── RESERVATIONS: LIVE DB SHAPE ADAPTER ──
@@ -157,7 +167,12 @@ async function resolveOrCreateGuest(
   const phone = input?.contact_phone || null;
   const email = input?.contact_email || null;
 
-  if (input?.guest_id) return String(input.guest_id);
+  if (input?.guest_id) {
+    const { data: guest, error } = await supabase.from("guest_profiles").select("id")
+      .eq("id", input.guest_id).eq("organization_id", organizationId).maybeSingle();
+    if (error || !guest) throw new Error("Unauthorized: Guest does not belong to this organization");
+    return guest.id;
+  }
 
   if (phone || email) {
     let q = supabase
@@ -190,7 +205,7 @@ async function resolveOrCreateGuest(
 // ── RESERVATIONS ACTIONS ──
 
 export async function listReservationsAction(venueIdOrSlug: string, filters: any = {}) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "reservations.read");
 
   let query = supabase
     .from("reservations")
@@ -231,7 +246,7 @@ export async function listReservationsAction(venueIdOrSlug: string, filters: any
 }
 
 export async function createReservationAction(venueIdOrSlug: string, input: any) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "reservations.write");
 
   const guestId = await resolveOrCreateGuest(supabase, organizationId, input);
 
@@ -254,12 +269,12 @@ export async function createReservationAction(venueIdOrSlug: string, input: any)
 }
 
 export async function updateReservationAction(venueIdOrSlug: string, id: string, input: any) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "reservations.write");
 
   const hasGuestFields =
     input?.guest_name || input?.contact_phone || input?.contact_email || input?.guest_id;
 
-  const record: any = sanitizeReservationInput(input);
+  const record: any = mutableFields(sanitizeReservationInput(input));
   if (hasGuestFields) {
     record.guest_id = await resolveOrCreateGuest(supabase, organizationId, input);
   }
@@ -277,7 +292,7 @@ export async function updateReservationAction(venueIdOrSlug: string, id: string,
 }
 
 export async function updateReservationStatusAction(venueIdOrSlug: string, id: string, statusUpdate: any) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "reservations.write");
 
   // The live table only has a `status` column (no status_changed_at/updated_at).
   const record: any = { status: statusUpdate.status };
@@ -295,7 +310,7 @@ export async function updateReservationStatusAction(venueIdOrSlug: string, id: s
 }
 
 export async function deleteReservationAction(venueIdOrSlug: string, id: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "reservations.write");
 
   const { error } = await supabase
     .from("reservations")
@@ -308,7 +323,7 @@ export async function deleteReservationAction(venueIdOrSlug: string, id: string)
 }
 
 export async function getReservationSummaryStatsAction(venueIdOrSlug: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "reservations.read");
 
   const { data, error } = await supabase
     .from("reservations")
@@ -348,7 +363,7 @@ export async function getReservationSummaryStatsAction(venueIdOrSlug: string) {
 // ── CALENDAR ACTIONS ──
 
 export async function listCalendarEventsAction(venueIdOrSlug: string, dateFrom: string, dateTo: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.read");
 
   const { data, error } = await supabase
     .from("events")
@@ -362,7 +377,7 @@ export async function listCalendarEventsAction(venueIdOrSlug: string, dateFrom: 
 }
 
 export async function listCalendarBookingsAction(venueIdOrSlug: string, dateFrom: string, dateTo: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.read");
 
   const { data, error } = await supabase
     .from("calendar_bookings")
@@ -376,7 +391,7 @@ export async function listCalendarBookingsAction(venueIdOrSlug: string, dateFrom
 }
 
 export async function listAvailabilitySchedulesAction(venueIdOrSlug: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.read");
 
   const { data, error } = await supabase
     .from("availability_schedules")
@@ -401,10 +416,10 @@ export async function listAvailabilityRulesAction(scheduleId: string) {
 }
 
 export async function createCalendarBookingAction(venueIdOrSlug: string, input: any) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     venue_id: venueId,
     organization_id: organizationId,
     created_at: new Date().toISOString(),
@@ -421,11 +436,11 @@ export async function createCalendarBookingAction(venueIdOrSlug: string, input: 
 }
 
 export async function updateCalendarBookingAction(venueIdOrSlug: string, id: string, input: any) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const { data, error } = await supabase
     .from("calendar_bookings")
-    .update(input)
+    .update(mutableFields(input))
     .eq("id", id)
     .eq("venue_id", venueId)
     .select()
@@ -436,10 +451,10 @@ export async function updateCalendarBookingAction(venueIdOrSlug: string, id: str
 }
 
 export async function createCalendarEventAction(venueIdOrSlug: string, input: any) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     venue_id: venueId,
     organization_id: organizationId,
     created_at: new Date().toISOString(),
@@ -456,11 +471,11 @@ export async function createCalendarEventAction(venueIdOrSlug: string, input: an
 }
 
 export async function updateAvailabilityScheduleAction(venueIdOrSlug: string, id: string, input: any) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const { data, error } = await supabase
     .from("availability_schedules")
-    .update(input)
+    .update(mutableFields(input))
     .eq("id", id)
     .eq("venue_id", venueId)
     .select()
@@ -471,10 +486,10 @@ export async function updateAvailabilityScheduleAction(venueIdOrSlug: string, id
 }
 
 export async function createAvailabilityScheduleAction(venueIdOrSlug: string, input: any) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     venue_id: venueId,
     organization_id: organizationId,
     created_at: new Date().toISOString(),
@@ -491,7 +506,7 @@ export async function createAvailabilityScheduleAction(venueIdOrSlug: string, in
 }
 
 export async function deleteAvailabilityScheduleAction(venueIdOrSlug: string, id: string) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "floor.write");
 
   const { error } = await supabase
     .from("availability_schedules")
@@ -505,11 +520,11 @@ export async function deleteAvailabilityScheduleAction(venueIdOrSlug: string, id
 
 export async function updateAvailabilityRuleAction(id: string, input: any) {
   // Prevent IDOR: resolve the schedule the rule belongs to and enforce access
-  const { supabase, schedule } = await resolveScheduleAccessFromRule(id);
+  const { supabase, schedule } = await resolveScheduleAccessFromRule(id, "floor.write");
 
   const { data, error } = await supabase
     .from("availability_rules")
-    .update(input)
+    .update(mutableFields(input))
     .eq("id", id)
     .eq("schedule_id", schedule.id)
     .select()
@@ -524,7 +539,7 @@ export async function createAvailabilityRuleAction(input: any) {
   const scheduleId = input?.schedule_id;
   if (!scheduleId) throw new Error("schedule_id is required");
 
-  const { supabase } = await resolveScheduleAccess(scheduleId);
+  const { supabase } = await resolveScheduleAccess(scheduleId, "floor.write");
 
   const { data, error } = await supabase
     .from("availability_rules")
@@ -538,7 +553,7 @@ export async function createAvailabilityRuleAction(input: any) {
 
 export async function deleteAvailabilityRuleAction(id: string) {
   // Prevent IDOR: resolve the schedule the rule belongs to and enforce access
-  const { supabase, schedule } = await resolveScheduleAccessFromRule(id);
+  const { supabase, schedule } = await resolveScheduleAccessFromRule(id, "floor.write");
 
   const { error } = await supabase
     .from("availability_rules")
@@ -553,10 +568,10 @@ export async function deleteAvailabilityRuleAction(id: string) {
 /**
  * Resolves the availability schedule for a rule id, enforcing org/venue access.
  */
-async function resolveScheduleAccessFromRule(ruleId: string) {
+async function resolveScheduleAccessFromRule(ruleId: string, permission: string) {
   const user = await requireUser();
   const context = await resolveUserAuthContext(user.id);
-  if (!context) {
+  if (!context || context.suspendedAt) {
     throw new Error("Unauthorized: Invalid user auth context");
   }
 
@@ -571,7 +586,7 @@ async function resolveScheduleAccessFromRule(ruleId: string) {
     throw new Error("Availability rule not found");
   }
 
-  const { schedule } = await resolveScheduleAccess(rule.schedule_id);
+  const { schedule } = await resolveScheduleAccess(rule.schedule_id, permission);
   return { supabase, schedule };
 }
 
@@ -715,7 +730,7 @@ export async function listAttendanceAction(
   venueIdOrSlug: string,
   filters: { dateFrom?: string; dateTo?: string } = {}
 ) {
-  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   let query = supabase
     .from("attendance")
@@ -781,7 +796,7 @@ export async function listShiftsAction(
   dateFrom: string,
   dateTo: string
 ) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const { data, error } = await supabase
     .from("shifts")
@@ -816,7 +831,7 @@ export async function listShiftsAction(
 
 // ── STAFF ACTIONS ──
 export async function listStaffProfilesAction(venueIdOrSlug: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const { data, error } = await supabase
     .from("staff_profiles")
@@ -842,7 +857,7 @@ export async function listStaffProfilesAction(venueIdOrSlug: string) {
 
 // ── TASKS ACTIONS ──
 export async function listTasksAction(venueIdOrSlug: string) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const { data, error } = await supabase
     .from("staff_tasks")
@@ -868,10 +883,10 @@ export async function listTasksAction(venueIdOrSlug: string) {
 }
 
 export async function createTaskAction(venueIdOrSlug: string, input: any) {
-  const { supabase, venueId, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId, user } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     venue_id: venueId,
     organization_id: organizationId,
     assigned_by: user.id,
@@ -890,7 +905,7 @@ export async function createTaskAction(venueIdOrSlug: string, input: any) {
 }
 
 export async function updateTaskStatusAction(venueIdOrSlug: string, taskId: string, status: string) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const updates: any = {
     status,
@@ -917,7 +932,8 @@ export async function updateTaskStatusAction(venueIdOrSlug: string, taskId: stri
 
 // ── PAYROLL ACTIONS ──
 export async function listPayrollPeriodsAction(venueIdOrSlug: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, context } = await verifyVenueAccess(venueIdOrSlug, "finance.view");
+  await assertScopedPermission(context, organizationId, null, "finance.view");
 
   const { data, error } = await supabase
     .from("payroll_periods")
@@ -930,7 +946,8 @@ export async function listPayrollPeriodsAction(venueIdOrSlug: string) {
 }
 
 export async function listPayrollInputsAction(venueIdOrSlug: string, periodId: string) {
-  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, context } = await verifyVenueAccess(venueIdOrSlug, "finance.view");
+  await assertScopedPermission(context, organizationId, null, "finance.view");
 
   const { data, error } = await supabase
     .from("payroll_inputs")
@@ -944,7 +961,8 @@ export async function listPayrollInputsAction(venueIdOrSlug: string, periodId: s
         )
       )
     `)
-    .eq("payroll_period_id", periodId);
+    .eq("payroll_period_id", periodId)
+    .eq("organization_id", organizationId);
 
   if (error) throw new Error(error.message);
 
@@ -956,7 +974,8 @@ export async function listPayrollInputsAction(venueIdOrSlug: string, periodId: s
 }
 
 export async function createPayrollPeriodAction(venueIdOrSlug: string, start: string, end: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, context } = await verifyVenueAccess(venueIdOrSlug, "finance.approve");
+  await assertScopedPermission(context, organizationId, null, "finance.approve");
 
   const record = {
     organization_id: organizationId,
@@ -977,7 +996,8 @@ export async function createPayrollPeriodAction(venueIdOrSlug: string, start: st
 }
 
 export async function lockPayrollPeriodAction(venueIdOrSlug: string, periodId: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, context } = await verifyVenueAccess(venueIdOrSlug, "finance.approve");
+  await assertScopedPermission(context, organizationId, null, "finance.approve");
 
   const { data, error } = await supabase
     .from("payroll_periods")
@@ -992,11 +1012,17 @@ export async function lockPayrollPeriodAction(venueIdOrSlug: string, periodId: s
 }
 
 export async function upsertPayrollInputAction(venueIdOrSlug: string, input: any) {
-  const { supabase } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, context } = await verifyVenueAccess(venueIdOrSlug, "finance.approve");
+  await assertScopedPermission(context, organizationId, null, "finance.approve");
 
+  for (const [table, id] of [["payroll_periods", input?.payroll_period_id], ["staff_profiles", input?.staff_id]]) {
+    const { data: owned, error } = await supabase.from(table).select("id")
+      .eq("id", id).eq("organization_id", organizationId).maybeSingle();
+    if (error || !owned) throw new Error("Unauthorized: Payroll record does not belong to this organization");
+  }
   const { data, error } = await supabase
     .from("payroll_inputs")
-    .upsert([input], { onConflict: "payroll_period_id,staff_id" })
+    .upsert([{ ...mutableFields(input), organization_id: organizationId }], { onConflict: "payroll_period_id,staff_id" })
     .select()
     .single();
 
@@ -1006,7 +1032,7 @@ export async function upsertPayrollInputAction(venueIdOrSlug: string, input: any
 
 // ── ASSETS ACTIONS ──
 export async function listAssetsAction(venueIdOrSlug: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const { data, error } = await supabase
     .from("staff_assets")
@@ -1022,7 +1048,7 @@ export async function listAssetsAction(venueIdOrSlug: string) {
 }
 
 export async function listAssetAssignmentsAction(venueIdOrSlug: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const { data, error } = await supabase
     .from("asset_assignments")
@@ -1065,10 +1091,10 @@ export async function listAssetAssignmentsAction(venueIdOrSlug: string) {
 }
 
 export async function addAssetInventoryAction(venueIdOrSlug: string, input: any) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     organization_id: organizationId,
     created_at: new Date().toISOString(),
   };
@@ -1084,7 +1110,7 @@ export async function addAssetInventoryAction(venueIdOrSlug: string, input: any)
 }
 
 export async function issueAssetAction(venueIdOrSlug: string, input: any) {
-  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   // Prevent assigning an asset that belongs to another organization
   if (!input?.asset_id) throw new Error("asset_id is required");
@@ -1104,7 +1130,7 @@ export async function issueAssetAction(venueIdOrSlug: string, input: any) {
   }
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     issued_by: user.id,
     issued_at: new Date().toISOString(),
   };
@@ -1133,7 +1159,7 @@ export async function returnAssetAction(
   condition: string,
   damageNotes?: string
 ) {
-  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   // Verify the assignment's asset belongs to this organization before touching it
   const { data: assignment, error: assignmentErr } = await supabase
@@ -1183,7 +1209,7 @@ export async function returnAssetAction(
 
 // ── PROMOTERS ACTIONS ──
 export async function listPromotersAction(venueIdOrSlug: string) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "staff.manage");
 
   // 1. Get staff venue assignments
   const { data: assignments } = await supabase
@@ -1228,7 +1254,7 @@ export async function listPromotersAction(venueIdOrSlug: string) {
 
 // ── APPROVALS ACTIONS ──
 export async function listApprovalsAction(venueIdOrSlug: string, statusFilter?: string) {
-  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "approval.view");
 
   let query = supabase
     .from("approval_requests")
@@ -1263,7 +1289,7 @@ export async function decideApprovalAction(
   status: "approved" | "rejected",
   reason?: string
 ) {
-  const { supabase, organizationId, user } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, venueId, organizationId, user } = await verifyVenueAccess(venueIdOrSlug, "approval.decide");
 
   const { data, error } = await supabase
     .from("approval_requests")
@@ -1275,6 +1301,7 @@ export async function decideApprovalAction(
     })
     .eq("id", approvalId)
     .eq("organization_id", organizationId)
+    .eq("venue_id", venueId)
     .select()
     .single();
 
@@ -1284,7 +1311,7 @@ export async function decideApprovalAction(
 
 // ── GUESTS ACTIONS ──
 export async function listGuestsAction(venueIdOrSlug: string, search?: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "guests.read");
 
   const { data, error } = await supabase
     .from("guest_profiles")
@@ -1306,7 +1333,7 @@ export async function listGuestsAction(venueIdOrSlug: string, search?: string) {
 }
 
 export async function getGuestByIdAction(venueIdOrSlug: string, guestId: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "guests.read");
 
   const { data, error } = await supabase
     .from("guest_profiles")
@@ -1320,10 +1347,10 @@ export async function getGuestByIdAction(venueIdOrSlug: string, guestId: string)
 }
 
 export async function createGuestAction(venueIdOrSlug: string, input: any) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "guests.write");
 
   const record = {
-    ...input,
+    ...mutableFields(input),
     organization_id: organizationId,
     created_at: new Date().toISOString(),
   };
@@ -1339,11 +1366,11 @@ export async function createGuestAction(venueIdOrSlug: string, input: any) {
 }
 
 export async function updateGuestAction(venueIdOrSlug: string, guestId: string, input: any) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "guests.write");
 
   const { data, error } = await supabase
     .from("guest_profiles")
-    .update(input)
+    .update(mutableFields(input))
     .eq("id", guestId)
     .eq("organization_id", organizationId)
     .select()
@@ -1354,7 +1381,7 @@ export async function updateGuestAction(venueIdOrSlug: string, guestId: string, 
 }
 
 export async function deleteGuestAction(venueIdOrSlug: string, guestId: string) {
-  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+  const { supabase, organizationId } = await verifyVenueAccess(venueIdOrSlug, "guests.write");
 
   const { error } = await supabase
     .from("guest_profiles")
@@ -1369,7 +1396,7 @@ export async function deleteGuestAction(venueIdOrSlug: string, guestId: string) 
 // ── FLOOR PLAN VERSIONS ACTIONS ──
 export async function listFloorVersionsAction(venueIdOrSlug: string) {
   try {
-    const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug);
+    const { supabase, venueId, organizationId } = await verifyVenueAccess(venueIdOrSlug, "floor.read");
     const { data, error } = await supabase
       .from("floor_plan_versions")
       .select("*")
@@ -1388,5 +1415,6 @@ export async function listFloorVersionsAction(venueIdOrSlug: string) {
     return [];
   }
 }
+
 
 

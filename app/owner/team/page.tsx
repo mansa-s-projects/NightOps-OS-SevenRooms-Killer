@@ -2,7 +2,7 @@
 
 import { useState, FormEvent } from "react";
 
-const ROLES = ["staff", "manager", "promoter", "host", "admin", "platform_owner"];
+const ROLES = ["staff_member", "general_manager", "duty_manager", "supervisor", "department_head", "finance", "hr", "promoter", "organization_owner", "group_executive", "finance_controller", "auditor"];
 
 function Input({ label, type, value, onChange, placeholder, required }: {
   label: string; type: string; value: string;
@@ -42,7 +42,9 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("staff");
+  const [role, setRole] = useState("staff_member");
+  const [organizationId, setOrganizationId] = useState("");
+  const [venueId, setVenueId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState<CreatedUser | null>(null);
@@ -56,7 +58,7 @@ export default function TeamPage() {
       const res = await fetch("/api/admin/create-user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, fullName, role }),
+        body: JSON.stringify({ email, password, fullName, role, organizationId, venueId: venueId || undefined }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -67,7 +69,7 @@ export default function TeamPage() {
       setEmail("");
       setPassword("");
       setFullName("");
-      setRole("staff");
+      setRole("staff_member");
     } catch {
       setError("Network error — could not reach API.");
     } finally {
@@ -134,6 +136,9 @@ export default function TeamPage() {
               </select>
             </label>
 
+            <Input label="Organization ID" type="text" value={organizationId} onChange={setOrganizationId} required />
+            <Input label="Venue ID (required for venue roles)" type="text" value={venueId} onChange={setVenueId} />
+
             {error && (
               <div style={{ padding: "12px 16px", borderRadius: 10, border: "1px solid rgba(248,113,113,0.25)", background: "rgba(248,113,113,0.07)", fontSize: 13, color: "#f87171" }}>
                 {error}
@@ -165,3 +170,4 @@ export default function TeamPage() {
     </main>
   );
 }
+

@@ -42,30 +42,7 @@ export interface PostLoginDestination {
 export async function resolveUserAuthContext(
   userId: string
 ): Promise<UserAuthContext | null> {
-  // Dev bypass: return full context for dev user
-  if (userId === "dev-user-bypass") {
-    return {
-      userId,
-      email: "dev@nightops.local",
-      isPlatformOwner: true,
-      organizationIds: [],
-      organizationRoles: {},
-      venueIds: [],
-      venueRoles: {},
-      permissions: [
-        "owner.view",
-        "venues.view",
-        "venues.switch",
-        "command.view",
-        "reservations.read",
-        "reservations.create",
-        "floor.view",
-        "staff.view",
-      ],
-      suspendedAt: null,
-      canSwitchVenue: true,
-    };
-  }
+  if (userId === "dev-user-bypass") return null;
 
   const supabase = createServiceRoleClient();
 
@@ -507,3 +484,4 @@ async function getVenueSlugsForUser(userId: string): Promise<string[]> {
     .map((m: any) => m.venues?.slug)
     .filter(Boolean);
 }
+

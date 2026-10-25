@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/guards";
 import { resolveUserAuthContext } from "@/lib/auth/canonical-resolver";
+import { assertScopedPermission } from "@/lib/auth/scoped-permissions";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 /**
@@ -19,7 +20,7 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 type AuthedUser = Awaited<ReturnType<typeof requireUser>>;
 
-async function authorize(venueSlug: string, user: AuthedUser) {
+async function authorize(venueSlug: string, user: AuthedUser, permission: string) {
   const serviceRole = createServiceRoleClient();
 
   const { data: venue } = await serviceRole
@@ -30,27 +31,13 @@ async function authorize(venueSlug: string, user: AuthedUser) {
 
   if (!venue) return { authorized: false as const, reason: "venue_not_found", venue: null };
 
-  // Platform owner (incl. dev bypass) has global access.
-  if (user.isPlatformOwner || user.id === "dev-user-bypass") {
-    return { authorized: true as const, reason: "platform_owner", venue };
-  }
-
   const context = await resolveUserAuthContext(user.id);
-  if (!context) return { authorized: false as const, reason: "no_context", venue };
-
-  const orgRoleAllowed =
-    (context.organizationRoles[venue.organization_id as string] as string) === "organization_owner" ||
-    (context.organizationRoles[venue.organization_id as string] as string) === "group_executive";
-
-  if (
-    context.venueIds.includes(venue.id as string) ||
-    context.organizationIds.includes(venue.organization_id as string) ||
-    orgRoleAllowed
-  ) {
-    return { authorized: true as const, reason: "member", venue };
+  try {
+    await assertScopedPermission(context, venue.organization_id, venue.id, permission);
+    return { authorized: true as const, reason: "permission", venue };
+  } catch {
+    return { authorized: false as const, reason: "forbidden", venue };
   }
-
-  return { authorized: false as const, reason: "forbidden", venue };
 }
 
 async function enrichIncidents(serviceRole: any, incidents: any[]) {
@@ -74,7 +61,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "venueSlug is required" }, { status: 400 });
     }
 
-    const auth = await authorize(venueSlug, user);
+    const auth = await authorize(venueSlug, user, "incidents.view");
     if (!auth.authorized) {
       const code = auth.reason === "venue_not_found" ? 404 : 403;
       return NextResponse.json({ error: "Not authorized for this venue", code: auth.reason }, { status: code });
@@ -119,7 +106,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "venueSlug, description, category and severity are required" }, { status: 400 });
     }
 
-    const auth = await authorize(venueSlug, user);
+    const auth = await authorize(venueSlug, user, "incidents.manage");
     if (!auth.authorized) {
       return NextResponse.json({ error: "Not authorized for this venue" }, { status: 403 });
     }
@@ -171,7 +158,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "id and venueSlug are required" }, { status: 400 });
     }
 
-    const auth = await authorize(venueSlug, user);
+    const auth = await authorize(venueSlug, user, "incidents.manage");
     if (!auth.authorized) {
       return NextResponse.json({ error: "Not authorized for this venue" }, { status: 403 });
     }
@@ -198,10 +185,12 @@ export async function PATCH(request: NextRequest) {
       .update(patch)
       .eq("id", id)
       .eq("organization_id", auth.venue.organization_id)
+      .eq("venue_id", auth.venue.id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) return NextResponse.json({ error: "Incident not found" }, { status: 404 });
     return NextResponse.json({ incident: { ...data, profiles: null } });
   } catch (err) {
     console.error("[api/incidents] PATCH failed:", err);

@@ -25,30 +25,6 @@ export async function requireUser(): Promise<AuthedUser> {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    // Dev bypass: in development mode, if there's an auth cookie or DISABLE_AUTH_GATE is true, try to allow access
-    if (process.env.NODE_ENV === "development" || process.env.DISABLE_AUTH_GATE === "true") {
-      console.log("[requireUser] No valid session, checking for dev bypass...");
-
-      let cookieStr = "";
-      try {
-        const { cookies } = await import("next/headers");
-        const cookieStore = await cookies();
-        cookieStr = cookieStore.toString();
-      } catch (e) {
-        // next/headers might not be available outside of request context
-      }
-
-      // Check if DISABLE_AUTH_GATE is true or if there's a Supabase auth token cookie
-      if (process.env.DISABLE_AUTH_GATE === "true" || (cookieStr && cookieStr.includes("sb-") && cookieStr.includes("auth-token"))) {
-        console.log("[requireUser] Allowing dev bypass access");
-        return {
-          id: "dev-user-bypass",
-          email: "dev@nightops.local",
-          isPlatformOwner: true,
-        };
-      }
-    }
-
     redirect("/auth/login");
   }
 
@@ -220,3 +196,4 @@ export async function resolvePostLoginDestination(userId: string): Promise<strin
   const result = await canonicalResolver(userId);
   return result?.destination || "/auth/login";
 }
+
