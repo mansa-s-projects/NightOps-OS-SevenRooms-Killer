@@ -267,7 +267,7 @@ export async function POST() {
           organization: { id: org.id, slug: "w-and-w" },
           venues: venues.map((v) => ({ id: v.id, slug: v.slug })),
         },
-        nextUrl: "/select-venue",
+        nextUrl: "/owner/gateway",
       },
       { status: 200 }
     );
