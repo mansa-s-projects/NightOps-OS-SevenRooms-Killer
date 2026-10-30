@@ -150,9 +150,9 @@ export default async function SelectVenuePage() {
         {/* Base */}
         <div className="absolute inset-0 bg-[#060708]" />
         {/* Large ambient color glows (venue accents) */}
-        <div className="absolute -top-40 -left-32 w-[46rem] h-[46rem] rounded-full blur-[140px]" style={{ background: "radial-gradient(circle, rgba(217,173,97,0.16), transparent 70%)" }} />
-        <div className="absolute -bottom-48 left-1/3 w-[42rem] h-[42rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(214,73,73,0.13), transparent 70%)" }} />
-        <div className="absolute -top-32 right-[-8rem] w-[44rem] h-[44rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(201,203,208,0.10), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -top-40 -left-32 w-[46rem] h-[46rem] rounded-full blur-[140px]" style={{ background: "radial-gradient(circle, rgba(217,173,97,0.16), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -bottom-48 left-1/3 w-[42rem] h-[42rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(214,73,73,0.13), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -top-32 right-[-8rem] w-[44rem] h-[44rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(201,203,208,0.10), transparent 70%)" }} />
         {/* Faint blueprint grid */}
         <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.6) 1px,transparent 1px)", backgroundSize: "54px 54px" }} />
         {/* Diagonal sheen */}
@@ -164,7 +164,7 @@ export default async function SelectVenuePage() {
       {/* Content */}
       <div className="relative z-10 mx-auto" style={{ maxWidth: "1600px" }}>
         {/* ── Compact Header ── */}
-        <header className="flex items-center justify-end" style={{ padding: "28px clamp(24px,4vw,72px) 0" }}>
+        <header className="flex items-center justify-end" style={{ padding: "20px clamp(16px,4vw,72px) 0" }}>
           {/* Right section */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5">
@@ -184,20 +184,20 @@ export default async function SelectVenuePage() {
         </header>
 
         {/* ── Hero Section (centered) ── */}
-        <div className="text-center" style={{ padding: "44px clamp(24px,4vw,72px) 0" }}>
-          <h2 className="text-[clamp(26px,3vw,40px)] font-semibold tracking-[0.06em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_20px_rgba(217,173,97,0.2)]">
+        <div className="text-center" style={{ padding: "28px clamp(16px,4vw,72px) 0" }}>
+          <h2 className="text-[clamp(24px,3vw,40px)] font-semibold tracking-[0.06em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_20px_rgba(217,173,97,0.2)]">
             SELECT VENUE
           </h2>
         </div>
 
         {/* ── Vehicle Grid ── */}
-        <div style={{ padding: "32px clamp(24px,4vw,72px) 80px" }}>
+        <div style={{ padding: "24px clamp(16px,4vw,72px) 64px" }}>
           {venues.length > 0 ? (
             <div
               className="grid w-full venue-grid-cols"
               style={{
                 gridTemplateColumns: "repeat(3,minmax(0,1fr))",
-                gap: "clamp(18px,2vw,30px)",
+                gap: "clamp(14px,2vw,30px)",
               }}
             >
               {/* Responsive override via style tag */}

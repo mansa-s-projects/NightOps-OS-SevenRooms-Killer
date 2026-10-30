@@ -37,9 +37,8 @@ export function VenuePickerCard({ venue, locked = false }: Props) {
     >
       {/* ── Hero: clean dark accent panel with single venue logo medallion ── */}
       <div
-        className="relative w-full overflow-hidden flex items-center justify-center"
+        className="relative w-full overflow-hidden flex items-center justify-center aspect-[16/9] sm:aspect-[16/10]"
         style={{
-          aspectRatio: "16/10",
           background: `radial-gradient(ellipse 78% 72% at 50% 46%, ${venue.accent}1c 0%, ${venue.accent}0c 30%, #0d0f12 60%, #0a0b0d 100%)`,
         }}
       >
@@ -55,13 +54,13 @@ export function VenuePickerCard({ venue, locked = false }: Props) {
           <img
             src={venue.backgroundImage}
             alt={`${venue.displayName} logo`}
-            className="relative z-10 h-[120px] w-[120px] rounded-full object-cover drop-shadow-[0_16px_38px_rgba(0,0,0,0.6)]"
+            className="relative z-10 h-24 w-24 sm:h-[120px] sm:w-[120px] rounded-full object-cover drop-shadow-[0_16px_38px_rgba(0,0,0,0.6)]"
             style={{ border: `2px solid ${venue.accent}`, boxShadow: `0 0 34px ${venue.accent}55, inset 0 0 0 4px #0a0b0d` }}
             draggable={false}
           />
         ) : (
           <div
-            className="relative z-10 flex h-[120px] w-[120px] items-center justify-center rounded-full text-4xl font-bold"
+            className="relative z-10 flex h-24 w-24 sm:h-[120px] sm:w-[120px] items-center justify-center rounded-full text-3xl sm:text-4xl font-bold"
             style={{ border: `2px solid ${venue.accent}`, color: venue.accent, background: "#0a0b0d", boxShadow: `0 0 34px ${venue.accent}55` }}
           >
             {venue.displayName.charAt(0)}
@@ -102,7 +101,7 @@ export function VenuePickerCard({ venue, locked = false }: Props) {
       </div>
 
       {/* ── Body ── */}
-      <div className="flex flex-col gap-4 p-5 pt-4">
+      <div className="flex flex-col gap-3.5 sm:gap-4 p-4 pt-3.5 sm:p-5 sm:pt-4">
         {/* Venue name (theme color) */}
         <h2
           className="text-[clamp(22px,2.4vw,30px)] font-bold tracking-[-0.01em] leading-none"
@@ -184,10 +183,10 @@ function Stat({
     <div
       className={`px-2 py-3.5 text-center ${bordered ? "border-x border-white/8" : ""}`}
     >
-      <p className="text-[9px] uppercase tracking-[0.14em] text-gray-500 font-medium">
+      <p className="text-[10px] uppercase tracking-[0.12em] text-gray-500 font-medium">
         {label}
       </p>
-      <p className="mt-1 text-lg font-semibold text-white tabular-nums leading-none">
+      <p className="mt-1 text-base sm:text-lg font-semibold text-white tabular-nums leading-none">
         {value}
       </p>
     </div>
