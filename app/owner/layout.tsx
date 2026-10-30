@@ -24,7 +24,7 @@ export default async function OwnerLayout({
     .single();
 
   if (error || !organization) {
-    redirect("/no-access");
+    redirect("/select-venue");
   }
 
   // Check membership against the real organization ID

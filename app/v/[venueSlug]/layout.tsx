@@ -5,7 +5,7 @@ import { SidebarProvider, useSidebar } from "@/lib/hooks/useSidebar";
 import { CommandSidebar } from "@/components/layout/CommandSidebar";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 
-const NO_SHELL_ROUTES = ["/login", "/auth/login", "/auth/callback", "/no-access"];
+const NO_SHELL_ROUTES = ["/login", "/auth/login", "/auth/callback"];
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

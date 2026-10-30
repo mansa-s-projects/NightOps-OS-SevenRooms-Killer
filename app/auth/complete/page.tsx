@@ -34,5 +34,5 @@ export default async function AuthCompletePage() {
   const result = await resolvePostLoginDestination(user.id);
 
   // Redirect to destination
-  redirect(result?.destination || "/no-access");
+  redirect(result?.destination || "/select-venue");
 }

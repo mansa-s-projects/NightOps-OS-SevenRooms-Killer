@@ -311,7 +311,7 @@ async function calculatePermissions(
  * 3. Route platform owners to /owner/gateway
  * 4. Route organization owners to /owner/gateway
  * 5. Route group executives to /owner/gateway
- * 6. If user has no authorized venue, route to /no-access
+ * 6. If user has no authorized venue, route to /select-venue
  * 7. If user has multiple authorized venues, route to /select-venue
  * 8. If user has one authorized venue, route to role-specific destination
  */

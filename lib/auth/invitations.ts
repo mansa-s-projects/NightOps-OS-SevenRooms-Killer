@@ -61,7 +61,7 @@ export async function createInvitation(
     .single();
 
   if (!hasPerm) {
-    redirect("/unauthorized?reason=forbidden");
+    redirect("/select-venue");
   }
 
   const { rawToken, tokenHash } = generateInviteToken();
@@ -121,7 +121,7 @@ export async function resendInvitation(
     .single();
 
   if (!hasPerm) {
-    redirect("/unauthorized?reason=forbidden");
+    redirect("/select-venue");
   }
 
   // Fetch existing invitation
@@ -184,7 +184,7 @@ export async function revokeInvitation(
     .single();
 
   if (!hasPerm) {
-    redirect("/unauthorized?reason=forbidden");
+    redirect("/select-venue");
   }
 
   const { error } = await supabase

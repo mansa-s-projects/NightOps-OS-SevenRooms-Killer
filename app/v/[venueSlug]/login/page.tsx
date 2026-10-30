@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
  * This route handles redirects for authentication and authorization:
  * - Unauthenticated users → /auth/login
  * - Authenticated & authorized → /v/[slug]/[module]
- * - Authenticated & unauthorized → /no-access
+ * - Authenticated & unauthorized → /select-venue
  *
  * This prevents the double-login broken flow where users were sent to a
  * second login page after already signing in at /auth/login.
@@ -57,7 +57,7 @@ export default async function VenueLoginRedirectPage({ params }: PageProps) {
 
   if (!accessData?.authorized) {
     // User is authenticated but not authorized for this venue
-    redirect("/no-access");
+    redirect("/select-venue");
   }
 
   // User is authorized - send to their correct workspace

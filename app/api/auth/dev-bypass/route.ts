@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+
+const DEV_PASSWORD = "dev-bypass-local-development";
 
 /**
  * DEV-ONLY: Complete dev bypass for local testing
@@ -233,24 +236,44 @@ export async function POST() {
       }
     }
 
-    // 9. Create a proper Supabase session for the user
-    console.log("[dev-bypass] Creating session for user:", actualUserId);
+    // 9. Make sure the dev password matches (an existing user may have been
+    // created with a different one), then sign in
+    const { error: pwError } = await serviceRole.auth.admin.updateUserById(actualUserId, {
+      password: DEV_PASSWORD,
+    });
+    if (pwError) {
+      throw new Error(`Failed to set dev password: ${pwError.message}`);
+    }
 
-    // Use password sign-in to get tokens
+    // Sign in through an SSR client that captures the cookies it writes. The
+    // @supabase/ssr format (JSON / "base64-" payload, chunking, code-verifier)
+    // is produced by the library itself, so server-side getUser() can read it.
     console.log("[dev-bypass] Creating session via password sign-in...");
-    const { data: signInData, error: signInError } = await serviceRole.auth.signInWithPassword({
+    const cookieJar: { name: string; value: string; options: CookieOptions }[] = [];
+    const sessionClient = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return [];
+          },
+          setAll(cookiesToSet) {
+            cookieJar.push(...cookiesToSet);
+          },
+        },
+      }
+    );
+
+    const { data: signInData, error: signInError } = await sessionClient.auth.signInWithPassword({
       email: DEV_EMAIL,
-      password: "dev-bypass-local-development",
+      password: DEV_PASSWORD,
     });
 
-    if (signInError || !signInData?.session?.access_token) {
+    if (signInError || !signInData?.session) {
       console.error("[dev-bypass] Sign-in error:", signInError);
       throw new Error(`Failed to create session: ${signInError?.message || "Unknown error"}`);
     }
-
-    const accessToken = signInData.session.access_token;
-    const refreshToken = signInData.session.refresh_token;
-    const expiresIn = signInData.session.expires_in || 3600;
 
     console.log("[dev-bypass] Session created successfully for user:", actualUserId);
 
@@ -267,47 +290,16 @@ export async function POST() {
           organization: { id: org.id, slug: "w-and-w" },
           venues: venues.map((v) => ({ id: v.id, slug: v.slug })),
         },
-        nextUrl: "/owner/gateway",
+        nextUrl: "/select-venue",
       },
       { status: 200 }
     );
 
-    // 11. Set proper Supabase session cookies
-    // Format: sb-{project}-auth-token for access token
-    const projectRef = process.env.NEXT_PUBLIC_SUPABASE_URL?.split(".")[0].split("//")[1] || "supabase";
-
-    console.log("[dev-bypass] Setting session cookies with project ref:", projectRef);
-    console.log("[dev-bypass] Cookie: sb-" + projectRef + "-auth-token");
-    console.log("[dev-bypass] Cookie: sb-" + projectRef + "-auth-token-code-verifier");
-
-    // Set access token cookie in Supabase SSR format
-    response.cookies.set({
-      name: `sb-${projectRef}-auth-token`,
-      value: accessToken,
-      path: "/",
-      maxAge: expiresIn || 3600,
-      sameSite: "lax",
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-    });
-
-    // Set refresh token cookie (even if short, the Supabase client might need it)
-    if (refreshToken) {
-      response.cookies.set({
-        name: `sb-${projectRef}-auth-token-code-verifier`,
-        value: refreshToken,
-        path: "/",
-        maxAge: 604800, // 7 days
-        sameSite: "lax",
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-      });
-      console.log("[dev-bypass] Refresh token cookie set (length:", refreshToken.length, ")");
-    } else {
-      console.log("[dev-bypass] WARNING: No refresh token!");
+    // 11. Copy the session cookies the SSR client produced onto the response
+    for (const { name, value, options } of cookieJar) {
+      response.cookies.set(name, value, options);
     }
-
-    console.log("[dev-bypass] Session cookies set, ready to redirect");
+    console.log("[dev-bypass] Session cookies set:", cookieJar.map((c) => c.name));
     return response;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

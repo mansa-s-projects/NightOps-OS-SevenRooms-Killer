@@ -10,7 +10,7 @@ import { resolveUserAuthContext } from "@/lib/auth/canonical-resolver";
  *
  * Rules:
  * 1. Unauthenticated → redirect to W&W login (/auth/login)
- * 2. Authenticated but unauthorized → redirect to /no-access
+ * 2. Authenticated but unauthorized → redirect to /select-venue
  * 3. Authorized → redirect to role-specific venue module
  *
  * Uses requireUser() as the single canonical auth gate (handles dev bypass).
@@ -48,7 +48,7 @@ export default async function VenueRootPage({
     .single();
 
   if (!venue) {
-    redirect("/no-access");
+    redirect("/select-venue");
   }
 
   // Step 4: Check authorization
@@ -62,9 +62,9 @@ export default async function VenueRootPage({
       );
     });
 
-  // Rule 2b: Unauthorized users go to /no-access
+  // Rule 2b: Unauthorized users go to /select-venue
   if (!isAuthorized) {
-    redirect("/no-access");
+    redirect("/select-venue");
   }
 
   // Rule 3: Authorized users go to their role-specific destination

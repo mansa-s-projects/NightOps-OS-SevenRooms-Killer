@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { redirect } from "next/navigation";
 import { resolvePostLoginDestination as canonicalResolver } from "@/lib/auth/canonical-resolver";
 
@@ -28,7 +29,10 @@ export async function requireUser(): Promise<AuthedUser> {
     redirect("/auth/login");
   }
 
-  const { data: profile } = await supabase
+  // The session is already verified by getUser(); the profile flags are read
+  // with the service role so they don't depend on user-scoped RLS grants.
+  const serviceRole = createServiceRoleClient();
+  const { data: profile } = await serviceRole
     .from("profiles")
     .select("is_platform_owner,email")
     .eq("id", user.id)
@@ -42,7 +46,7 @@ export async function requireUser(): Promise<AuthedUser> {
 }
 
 /**
- * Verify the user is a member of a specific organization. Redirects to /unauthorized on failure.
+ * Verify the user is a member of a specific organization. Redirects to /select-venue on failure.
  */
 export async function requireOrganizationMembership(orgId: string) {
   const user = await requireUser();
@@ -55,7 +59,7 @@ export async function requireOrganizationMembership(orgId: string) {
     .single();
 
   if (error || !data) {
-    redirect("/unauthorized?reason=no_membership");
+    redirect("/select-venue");
   }
 }
 
@@ -76,7 +80,7 @@ export async function requireOrganizationPermission(
     .single();
 
   if (error || !data) {
-    redirect("/unauthorized?reason=forbidden");
+    redirect("/select-venue");
   }
 }
 
@@ -107,7 +111,7 @@ export async function requireVenueMembership(venueSlug: string) {
     .single();
 
   if (error || !data) {
-    redirect("/unauthorized?reason=no_membership");
+    redirect("/select-venue");
   }
 }
 
@@ -139,7 +143,7 @@ export async function requireVenuePermission(
     .single();
 
   if (error || !data) {
-    redirect("/unauthorized?reason=forbidden");
+    redirect("/select-venue");
   }
 }
 
