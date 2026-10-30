@@ -339,7 +339,7 @@ export async function resolvePostLoginDestination(
   if (context.isPlatformOwner) {
     return {
       userId,
-      destination: "/owner/gateway",
+      destination: "/select-venue",
       allowedVenueSlugs: await getAllVenueSlugs(),
       primaryVenueSlug: null,
       canSwitchVenue: true,
@@ -358,7 +358,7 @@ export async function resolvePostLoginDestination(
     );
     return {
       userId,
-      destination: "/owner/gateway",
+      destination: "/select-venue",
       allowedVenueSlugs: venueSlugs,
       primaryVenueSlug: venueSlugs[0] || null,
       canSwitchVenue: true,
