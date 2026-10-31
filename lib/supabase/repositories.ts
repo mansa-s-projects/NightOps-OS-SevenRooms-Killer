@@ -67,8 +67,8 @@ export async function getReservations(venueId?: string) {
   const supabase = await createClient();
   const { data: reservations, error } = await supabase
     .from("reservations")
-    .select("id, reservation_date, guest_count, contact_phone, conversation_summary, status, created_at")
-    .order("reservation_date", { ascending: false })
+    .select("id, arrival_at, guest_count, contact_phone, conversation_summary, status, created_at")
+    .order("arrival_at", { ascending: false })
     .limit(100);
 
   if (error) {

@@ -61,7 +61,7 @@ function makeExtras(data: Record<string, any>): string | null {
   // Remove fields that have dedicated columns
   const meta: Record<string, any> = {};
   for (const [k, v] of Object.entries(data)) {
-    if (!["guest_count","contact_phone","reservation_date","status","conversation_summary","created_at","id","session_token","client_ip_range"].includes(k)) {
+    if (!["guest_count","contact_phone","arrival_at","status","conversation_summary","created_at","id","session_token","client_ip_range"].includes(k)) {
       if (v !== null && v !== undefined && v !== "") meta[k] = v;
     }
   }
@@ -77,7 +77,7 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
     contact_phone: "",
     contact_email: "",
     country_code: "+971",
-    reservation_date: "",
+    arrival_at: "",
     guest_count: 2,
     status: "pending",
     table_name: "",
@@ -104,7 +104,7 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
         contact_phone: initialData.contact_phone || extras.contact_phone || "",
         contact_email: extras.contact_email || "",
         country_code: extras.country_code || "+971",
-        reservation_date: initialData.reservation_date || "",
+        arrival_at: initialData.arrival_at || "",
         guest_count: initialData.guest_count ?? 2,
         status: initialData.status || "pending",
         table_name: extras.table_name || "",
@@ -124,7 +124,7 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
     } else {
       setFormData({
         guest_name: "", contact_phone: "", contact_email: "", country_code: "+971",
-        reservation_date: "", guest_count: 2, status: "pending",
+        arrival_at: "", guest_count: 2, status: "pending",
         table_name: "", promoter_name: "", event_name: "",
         minimum_spend: 0, deposit_amount: 0, notes: "", special_requests: "",
         is_vip: false, is_birthday: false,
@@ -145,7 +145,7 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
       setError("Guest name or phone is required");
       return;
     }
-    if (!formData.reservation_date) {
+    if (!formData.arrival_at) {
       setError("Reservation date/time is required");
       return;
     }
@@ -184,7 +184,7 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
       const payload: any = {
         contact_phone: fullPhone,
         guest_count: formData.guest_count,
-        reservation_date: formData.reservation_date,
+        arrival_at: formData.arrival_at,
         status: formData.status,
         conversation_summary: extras,
       };
@@ -317,8 +317,8 @@ export function NewReservationModal({ isOpen, onClose, onSave, initialData, isEd
             <div style={gridStyle}>
               <div>
                 <label style={labelStyle}>Date & Time *</label>
-                <input type="datetime-local" value={formData.reservation_date}
-                  onChange={(e) => updateField("reservation_date", e.target.value)}
+                <input type="datetime-local" value={formData.arrival_at}
+                  onChange={(e) => updateField("arrival_at", e.target.value)}
                   disabled={saving} style={{ ...inputStyle(saving), colorScheme: "dark" as any }} />
               </div>
               <div>

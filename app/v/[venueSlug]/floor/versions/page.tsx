@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { PageSkeleton, PageError, PageEmpty } from "@/components/layout/PageStates";
+import { listFloorVersionsAction, resolveVenueContextAction } from "@/lib/actions/db";
 
 interface FloorPlanVersion {
   id: string;
@@ -60,8 +61,8 @@ type PageState = "loading-venue" | "loading-versions" | "venue-error" | "version
 export default function PlanVersionsPage() {
   const params = useParams();
   const router = useRouter();
-  const supabase = useSupabaseClient();
   const venueSlug = (params?.venueSlug as string) || "ora";
+  const supabase = useSupabaseClient();
 
   const [versions, setVersions] = useState<FloorPlanVersion[]>([]);
   const [state, setState] = useState<PageState>("loading-venue");
@@ -74,31 +75,25 @@ export default function PlanVersionsPage() {
   // Resolve venue
   useEffect(() => {
     cancelledRef.current = false;
-    const timeout = setTimeout(() => {
-      if (!cancelledRef.current) { setState("venue-error"); setError("Request timed out"); }
-    }, 15000);
-
     (async () => {
       try {
-        const venue = await resolveVenue(supabase, venueSlug);
+        const venue = await resolveVenueContextAction(venueSlug);
         if (cancelledRef.current) return;
 
-        if (venue) {
-          setVenueId(venue.id);
-          setOrganizationId(venue.organization_id);
+        if (venue.success && venue.venueId) {
+          setVenueId(venue.venueId);
+          setOrganizationId(venue.organizationId || "");
         } else {
           setState("venue-error");
-          setError("Venue not found");
+          setError(venue.error || "Venue not found");
         }
       } catch (err: any) {
         if (!cancelledRef.current) { setState("venue-error"); setError("Failed to load venue"); }
-      } finally {
-        if (!cancelledRef.current) clearTimeout(timeout);
       }
     })();
 
     return () => { cancelledRef.current = true; };
-  }, [venueSlug, supabase]);
+  }, [venueSlug]);
 
   // Load versions once venue is resolved
   const loadVersions = useCallback(async () => {
@@ -112,30 +107,15 @@ export default function PlanVersionsPage() {
       setState("loading-versions");
       setError("");
 
-      const { data, error: queryError } = await (supabase as any)
-        .from("floor_plan_versions")
-        .select("*")
-        .eq("organization_id", organizationId)
-        .eq("venue_id", venueId)
-        .order("version_number", { ascending: false });
+      const data = await listFloorVersionsAction(venueSlug);
 
       if (cancelledRef.current) return;
 
-      if (queryError) {
-        // If table doesn't exist, show empty state gracefully
-        if (queryError?.code === "PGRST116" || queryError?.message?.includes("does not exist") || queryError?.message?.includes("relation")) {
-          setVersions([]);
-          setState("no-versions");
-        } else {
-          throw queryError;
-        }
+      setVersions(data || []);
+      if (!data || data.length === 0) {
+        setState("no-versions");
       } else {
-        setVersions(data || []);
-        if (!data || data.length === 0) {
-          setState("no-versions");
-        } else {
-          setState("ready");
-        }
+        setState("ready");
       }
     } catch (err: any) {
       if (!cancelledRef.current) {
@@ -145,7 +125,7 @@ export default function PlanVersionsPage() {
     } finally {
       if (!cancelledRef.current) clearTimeout(timeout);
     }
-  }, [venueId, organizationId, supabase]);
+  }, [venueId, organizationId, venueSlug]);
 
   useEffect(() => {
     if (venueId && organizationId) {

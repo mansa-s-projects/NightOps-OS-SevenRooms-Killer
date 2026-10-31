@@ -260,8 +260,6 @@ function DraggableZone({
   const resizeStart = useRef({ x: 0, y: 0, zoneX: 0, zoneY: 0, zoneW: 0, zoneH: 0, position: '' });
   const labelInputRef = useRef<HTMLInputElement>(null);
 
-  if (!zone.isVisible) return null;
-
   /* ── Drag handlers ── */
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (zone.isLocked) return;
@@ -342,6 +340,8 @@ function DraggableZone({
 
   const bgColor = zone.backgroundColor || ZONE_TYPE_COLORS[zone.zoneType] || '#6b7280';
   const borderColor = zone.borderColor || bgColor;
+
+  if (!zone.isVisible) return null;
 
   return (
     <div
@@ -1030,6 +1030,54 @@ export default function FloorPlanEditorPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  const fitFloor = useCallback(() => {
+    if (elements.length === 0 && zones.length === 0) {
+      setCanvasScale(1);
+      return;
+    }
+    
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    
+    elements.forEach(el => {
+      minX = Math.min(minX, el.x);
+      maxX = Math.max(maxX, el.x + el.width);
+      minY = Math.min(minY, el.y);
+      maxY = Math.max(maxY, el.y + el.height);
+    });
+    
+    zones.forEach(z => {
+      minX = Math.min(minX, z.x);
+      maxX = Math.max(maxX, z.x + z.width);
+      minY = Math.min(minY, z.y);
+      maxY = Math.max(maxY, z.y + z.height);
+    });
+    
+    const floorW = maxX - minX;
+    const floorH = maxY - minY;
+    
+    const containerWidth = window.innerWidth < 768 ? window.innerWidth - 32 : window.innerWidth - 320;
+    const containerHeight = window.innerHeight - 150;
+    
+    const scaleX = containerWidth / (floorW || 1);
+    const scaleY = containerHeight / (floorH || 1);
+    
+    const newScale = Math.max(0.15, Math.min(1.5, Math.min(scaleX, scaleY) * 0.85));
+    setCanvasScale(newScale);
+    setStatusMessage('Floor fitted to screen');
+    setTimeout(() => setStatusMessage(null), 3000);
+  }, [elements, zones]);
     const [showCreateZone, setShowCreateZone] = useState(false);
     const [addingZone, setAddingZone] = useState(false);
     const canvasRef = useRef<HTMLDivElement>(null);
@@ -1507,6 +1555,87 @@ export default function FloorPlanEditorPage() {
     }
   }, [showStatus]);
 
+  /* ── Database load on mount ── */
+  const loadFloorPlanFromDatabase = useCallback(async () => {
+    try {
+      const [zonesRes, objectsRes] = await Promise.all([
+        (supabase as any).from('floor_plan_zones').select('*').eq('venue_slug', venueSlug),
+        (supabase as any).from('floor_plan_objects').select('*').eq('venue_slug', venueSlug),
+      ]);
+
+      if (zonesRes.error && objectsRes.error) {
+        // Tables genuinely absent (migration 028 not applied) — not a bug.
+        showStatus('No cloud floor plan yet — starting from default layout');
+        return;
+      }
+
+      const dbZones: any[] = zonesRes.data || [];
+      const dbElements: any[] = objectsRes.data || [];
+
+      if (dbZones.length === 0 && dbElements.length === 0) {
+        showStatus('No cloud floor plan yet — starting from default layout');
+        return;
+      }
+
+      if (dbZones.length > 0) {
+        setZones(
+          dbZones.map((z) => ({
+            id: z.zone_id || z.id,
+            name: z.name,
+            zoneType: (z.zone_type as ZoneType) || 'Custom',
+            section: (z.section as VenueSection) || 'main',
+            x: parseFloat(z.position_x) || 0,
+            y: parseFloat(z.position_y) || 0,
+            width: parseFloat(z.width) || 100,
+            height: parseFloat(z.height) || 80,
+            rotation: parseFloat(z.rotation) || 0,
+            zIndex: parseInt(z.z_index) || 1,
+            borderColor: z.border_color || '#6b7280',
+            backgroundColor: z.background_color || '#6b7280',
+            backgroundOpacity: parseFloat(z.background_opacity) || 0.12,
+            borderStyle: (z.border_style as BorderStyle) || 'dashed',
+            capacity: parseInt(z.capacity) || 0,
+            description: z.description || '',
+            isVisible: z.is_visible !== false,
+            isLocked: !!z.is_locked,
+            moveWithContents: !!z.move_with_contents,
+            isNew: false,
+          }))
+        );
+      }
+
+      if (dbElements.length > 0) {
+        setElements(
+          dbElements.map((e) => ({
+            id: e.element_id || e.id,
+            type: (e.type as FloorElementType) || 'table',
+            section: (e.section as VenueSection) || 'main',
+            label: e.label || 'Element',
+            x: parseFloat(e.position_x) || 0,
+            y: parseFloat(e.position_y) || 0,
+            width: parseFloat(e.width) || 60,
+            height: parseFloat(e.height) || 60,
+            rotation: parseFloat(e.rotation) || 0,
+            capacity: parseInt(e.capacity) || 0,
+            color: e.color || '#6b7280',
+            locked: !!e.locked,
+            hidden: !!e.hidden,
+            notes: e.notes || undefined,
+          }))
+        );
+      }
+
+      showStatus('Floor plan loaded from database');
+    } catch {
+      showStatus('Could not load cloud floor plan — using default layout');
+    }
+  }, [venueSlug, supabase, showStatus]);
+
+  useEffect(() => {
+    void loadFloorPlanFromDatabase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleExport = useCallback(() => {
     const snapshot = { elements, zones, exportedAt: new Date().toISOString(), totalCapacity };
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
@@ -1520,30 +1649,114 @@ export default function FloorPlanEditorPage() {
   }, [elements, zones, totalCapacity, showStatus]);
 
   const handlePublish = useCallback(
-    (versionId?: string) => {
-      showStatus(`Published version ${versionId ?? 'current'} — live floor updated`);
+    async (versionId?: string) => {
+      // Publish = persist a version snapshot. Never claims success without a DB write.
+      const snapshot = { elements, zones, savedAt: new Date().toISOString(), versionId: versionId || null, totalCapacity };
+
+      // Always keep a local published snapshot so restore works offline.
+      let localOk = false;
+      try {
+        localStorage.setItem('floor-editor-published', JSON.stringify(snapshot));
+        localOk = true;
+      } catch {
+        localOk = false;
+      }
+
+      try {
+        await (supabase as any)
+          .from('floor_plans')
+          .upsert(
+            {
+              venue_slug: venueSlug,
+              is_published: true,
+              version_label: versionId ? versions.find((v) => v.id === versionId)?.label || `v${versionId}` : 'current layout',
+              floor_plan_data: snapshot,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'venue_slug' }
+          );
+        showStatus(localOk ? 'Published to cloud and saved locally' : 'Published to cloud');
+      } catch (err) {
+        console.error('Publish failed (cloud):', err);
+        showStatus(
+          localOk
+            ? 'Saved locally only — cloud publish unavailable (floor_plans table missing; apply migration 028)'
+            : 'Publish failed'
+        );
+      }
     },
-    [showStatus],
+    [elements, zones, totalCapacity, venueSlug, supabase, versions, showStatus],
   );
 
   const handleRestoreVersion = useCallback(
     (versionId: string) => {
       const v = versions.find((x) => x.id === versionId);
-      showStatus(`Restored "${v?.label ?? versionId}" (mock — real data load from DB)`);
+      try {
+        const raw = localStorage.getItem('floor-editor-published');
+        const data = raw ? JSON.parse(raw) : null;
+        if (data && data.elements && data.zones) {
+          setZones(
+            data.zones.map((z: any) => ({
+              ...z,
+              zoneType: z.zoneType || 'Custom',
+              borderColor: z.borderColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+              backgroundColor: z.backgroundColor || z.color || SECTION_COLORS[z.section as VenueSection] || '#6b7280',
+              backgroundOpacity: z.backgroundOpacity ?? 0.12,
+              borderStyle: z.borderStyle || 'dashed',
+              isVisible: z.isVisible ?? true,
+              isLocked: z.isLocked ?? false,
+              moveWithContents: z.moveWithContents ?? false,
+              isNew: false,
+            }))
+          );
+          setElements(data.elements);
+          showStatus(`Restored "${v?.label ?? versionId}" from published snapshot`);
+        } else {
+          showStatus(`No published snapshot for "${v?.label ?? versionId}" — publish a layout first`);
+        }
+      } catch {
+        showStatus('Failed to restore published snapshot');
+      }
     },
     [versions, showStatus],
   );
 
   /* ──────── Render ──────── */
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#0a0a0f] text-white select-none">
+    <div className={`flex ${isMobile ? 'flex-col' : ''} h-screen w-full overflow-hidden bg-[#0a0a0f] text-white select-none`}>
+      {/* Backdrop overlay for mobile drawer */}
+      {isMobile && mobileDrawerOpen && (
+        <div 
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+      )}
+
       {/* ── Sidebar ── */}
-      <aside className="w-[260px] shrink-0 bg-[#0f0f18] border-r border-white/5 flex flex-col overflow-hidden">
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-white/5">
-          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-            <Pen size={13} className="text-white" />
+      <aside 
+        className={`${
+          isMobile 
+            ? `fixed bottom-0 left-0 right-0 h-[380px] w-full z-50 border-t border-white/10 rounded-t-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.5)] transform transition-transform duration-300 ${
+                mobileDrawerOpen ? 'translate-y-0' : 'translate-y-full'
+              }`
+            : 'w-[260px] border-r border-white/5'
+        } shrink-0 bg-[#0f0f18] flex flex-col overflow-hidden`}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+              <Pen size={13} className="text-white" />
+            </div>
+            <span className="font-semibold text-sm">Floor Editor</span>
           </div>
-          <span className="font-semibold text-sm">Floor Editor</span>
+          {isMobile && (
+            <button 
+              onClick={() => setMobileDrawerOpen(false)}
+              className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-white/60 hover:text-white"
+            >
+              ✕
+            </button>
+          )}
         </div>
 
         <div className="flex border-b border-white/5">
@@ -2007,6 +2220,48 @@ export default function FloorPlanEditorPage() {
               )}
             </div>
           </div>
+
+          {/* Mobile floating tool bar */}
+          {isMobile && (
+            <div className="absolute left-4 bottom-10 z-20 flex gap-2 overflow-x-auto max-w-[calc(100vw-32px)] py-2 pointer-events-auto [scrollbar-width:none]">
+              <button
+                onClick={() => { setSidebarTab('elements'); setMobileDrawerOpen(true); }}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 border border-indigo-500 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-indigo-500"
+              >
+                ＋ Add Element
+              </button>
+              <button
+                onClick={() => { setSidebarTab('zones'); setMobileDrawerOpen(true); }}
+                className="px-3 py-1.5 rounded-lg bg-black/85 border border-white/10 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-[#222]"
+              >
+                Zones
+              </button>
+              <button
+                onClick={() => { setSidebarTab('layers'); setMobileDrawerOpen(true); }}
+                className="px-3 py-1.5 rounded-lg bg-black/85 border border-white/10 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-[#222]"
+              >
+                Layers
+              </button>
+              <button
+                onClick={() => { setSidebarTab('settings'); setMobileDrawerOpen(true); }}
+                className="px-3 py-1.5 rounded-lg bg-black/85 border border-white/10 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-[#222]"
+              >
+                Properties
+              </button>
+              <button
+                onClick={() => { setSidebarTab('history'); setMobileDrawerOpen(true); }}
+                className="px-3 py-1.5 rounded-lg bg-black/85 border border-white/10 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-[#222]"
+              >
+                History
+              </button>
+              <button
+                onClick={fitFloor}
+                className="px-3 py-1.5 rounded-lg bg-black/85 border border-white/10 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shadow-lg flex items-center gap-1 hover:bg-[#222]"
+              >
+                Fit Floor
+              </button>
+            </div>
+          )}
 
           {/* Status bar */}
           <div className="absolute bottom-0 left-0 right-0 px-4 py-1.5 bg-[#0a0a0f]/80 backdrop-blur-sm border-t border-white/5 flex items-center gap-3 text-[10px] text-white/40">

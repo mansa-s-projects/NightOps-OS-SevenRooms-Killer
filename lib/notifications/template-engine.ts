@@ -1,5 +1,6 @@
-import "server-only";
-
+// No "server-only" here: this is a pure string-utility module used by both
+// server notification dispatch (lib/notifications/queue) and the client-side
+// TemplateManager preview UI. The functions have zero server-only dependencies.
 // ============================================================
 // Template Engine — Simple {{variable}} replacement
 // ============================================================
@@ -11,7 +12,7 @@ export interface TemplateVariables {
 /**
  * Standard variables available across all templates:
  * venue_name, venue_phone, venue_address, guest_first_name, guest_last_name,
- * booking_reference, reservation_date, reservation_time, guest_count,
+ * booking_reference, arrival_at, reservation_time, guest_count,
  * arrival_instructions, management_url, calendar_url, deposit_amount, notes
  */
 export const STANDARD_VARIABLES = [
@@ -21,7 +22,7 @@ export const STANDARD_VARIABLES = [
   "guest_first_name",
   "guest_last_name",
   "booking_reference",
-  "reservation_date",
+  "arrival_at",
   "reservation_time",
   "guest_count",
   "arrival_instructions",

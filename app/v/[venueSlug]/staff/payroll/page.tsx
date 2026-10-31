@@ -475,7 +475,7 @@ export default function PayrollPage() {
     if (!adjustmentTarget || !selectedPeriodId || !orgId) return;
 
     /* Find existing input or create one */
-    let existing = inputs.find((i) => i.staff_id === adjustmentTarget.id);
+    const existing = inputs.find((i) => i.staff_id === adjustmentTarget.id);
 
     try {
       const signedAmount = adj.type === "deduction" ? -Math.abs(adj.amount) : Math.abs(adj.amount);

@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS notification_queue (
   venue_id UUID REFERENCES venues(id) ON DELETE CASCADE,
   reservation_id UUID REFERENCES reservations(id) ON DELETE SET NULL,
   booking_id UUID REFERENCES calendar_bookings(id) ON DELETE SET NULL,
-  guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+  guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
   message_type TEXT NOT NULL,
   channel TEXT NOT NULL CHECK (channel IN ('email','sms','whatsapp','internal')),
   recipient TEXT NOT NULL,
@@ -69,7 +69,7 @@ CREATE INDEX IF NOT EXISTS idx_notif_queue_org ON notification_queue(organizatio
 -- 3. GUEST COMMUNICATION PREFERENCES
 CREATE TABLE IF NOT EXISTS guest_communication_preferences (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  guest_id UUID NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+  guest_id UUID NOT NULL REFERENCES guest_profiles(id) ON DELETE CASCADE,
   transactional_email_enabled BOOLEAN DEFAULT true,
   transactional_sms_enabled BOOLEAN DEFAULT true,
   transactional_whatsapp_enabled BOOLEAN DEFAULT false,
@@ -119,19 +119,19 @@ CREATE POLICY notification_queue_update ON notification_queue FOR UPDATE USING
 DROP POLICY IF EXISTS guest_communication_preferences_select ON guest_communication_preferences;
 CREATE POLICY guest_communication_preferences_select ON guest_communication_preferences FOR SELECT
   USING (public.is_org_member(
-    (SELECT organization_id FROM guests WHERE guests.id = guest_id)
+    (SELECT organization_id FROM guest_profiles WHERE guest_profiles.id = guest_id)
   ) OR public.is_platform_owner());
 
 DROP POLICY IF EXISTS guest_communication_preferences_insert ON guest_communication_preferences;
 CREATE POLICY guest_communication_preferences_insert ON guest_communication_preferences FOR INSERT WITH CHECK
   (public.is_org_member(
-    (SELECT organization_id FROM guests WHERE guests.id = guest_id)
+    (SELECT organization_id FROM guest_profiles WHERE guest_profiles.id = guest_id)
   ) OR public.is_platform_owner());
 
 DROP POLICY IF EXISTS guest_communication_preferences_update ON guest_communication_preferences;
 CREATE POLICY guest_communication_preferences_update ON guest_communication_preferences FOR UPDATE USING
   (public.is_org_member(
-    (SELECT organization_id FROM guests WHERE guests.id = guest_id)
+    (SELECT organization_id FROM guest_profiles WHERE guest_profiles.id = guest_id)
   ) OR public.is_platform_owner());
 
 -- ============================================================

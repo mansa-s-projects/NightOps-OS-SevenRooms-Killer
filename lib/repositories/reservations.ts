@@ -21,7 +21,7 @@ export interface CreateReservationInput {
   guest_name?: string;
   contact_phone?: string;
   contact_email?: string;
-  reservation_date?: string;
+  arrival_at?: string;
   guest_count?: number;
   status?: string;
   table_id?: string;
@@ -60,7 +60,7 @@ export class ReservationsRepository {
       let query: any = supabase
         .from('reservations')
         .select('*')
-        .order('reservation_date', { ascending: false });
+        .order('arrival_at', { ascending: false });
 
       // Apply filters
       if (filters.status && filters.status !== 'all') {
@@ -68,11 +68,11 @@ export class ReservationsRepository {
       }
 
       if (filters.dateFrom) {
-        query = query.gte('reservation_date', `${filters.dateFrom}T00:00:00`);
+        query = query.gte('arrival_at', `${filters.dateFrom}T00:00:00`);
       }
 
       if (filters.dateTo) {
-        query = query.lte('reservation_date', `${filters.dateTo}T23:59:59`);
+        query = query.lte('arrival_at', `${filters.dateTo}T23:59:59`);
       }
 
       if (filters.search) {
@@ -208,7 +208,7 @@ export class ReservationsRepository {
 
   static async getSummaryStats(supabase: any, filters: { organizationId?: string; dateFrom?: string; dateTo?: string } = {}) {
     try {
-      let query: any = supabase
+      const query: any = supabase
         .from('reservations')
         .select('status, guest_count, minimum_spend, deposit_amount', { count: 'exact' });
 
@@ -259,11 +259,11 @@ export class ReservationsRepository {
 
       let query: any = supabase
         .from('reservations')
-        .select('id, guest_name, reservation_date, guest_count')
+        .select('id, guest_name, arrival_at, guest_count')
         .eq('table_id', tableId)
         .not('status', 'in', '("cancelled","no_show")')
-        .gte('reservation_date', dateStart.toISOString())
-        .lte('reservation_date', dateEnd.toISOString());
+        .gte('arrival_at', dateStart.toISOString())
+        .lte('arrival_at', dateEnd.toISOString());
 
       if (excludeReservationId) {
         query = query.neq('id', excludeReservationId);
@@ -283,9 +283,9 @@ export class ReservationsRepository {
     try {
       const { data, error } = await supabase
         .from('reservations')
-        .select('reservation_date, status, guest_count, minimum_spend, deposit_amount')
-        .gte('reservation_date', `${dateFrom}T00:00:00`)
-        .lte('reservation_date', `${dateTo}T23:59:59`);
+        .select('arrival_at, status, guest_count, minimum_spend, deposit_amount')
+        .gte('arrival_at', `${dateFrom}T00:00:00`)
+        .lte('arrival_at', `${dateTo}T23:59:59`);
 
       if (error) throw error;
       return data || [];

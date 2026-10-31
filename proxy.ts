@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
  * MUST NEVER be set in production.
  */
 export async function proxy(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({
+  const supabaseResponse = NextResponse.next({
     request: {
       headers: request.headers,
     },
@@ -59,13 +59,6 @@ export async function proxy(request: NextRequest) {
 
       // If user is authenticated, we should ideally check authorization,
       // but without DB access in edge runtime, we rely on the route's own layout/page.
-      // We assume that if a route sends a user to /no-access, it's correct.
-    }
-    
-    // Prevent redirect loop if already on /no-access
-    if (request.nextUrl.pathname === "/no-access" && !user) {
-       const url = new URL("/auth/login", request.url);
-       return NextResponse.redirect(url);
     }
   }
 

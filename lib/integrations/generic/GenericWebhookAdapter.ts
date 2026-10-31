@@ -6,6 +6,7 @@
  * Returns comprehensive TestResult
  */
 
+import crypto from "crypto";
 import {
   GenericWebhookAdapterConfig,
   WebhookPayload,
@@ -50,17 +51,13 @@ function generateUUID(): string {
  * Generate HMAC-SHA256 signature for webhook payload
  */
 function generateSignature(payload: string, secret: string): string {
-  // For Node.js/server environment
-  if (typeof require !== "undefined") {
-    try {
-      const crypto = require("crypto");
-      return crypto
-        .createHmac("sha256", secret)
-        .update(payload)
-        .digest("hex");
-    } catch {
-      // Fall through if require not available
-    }
+  try {
+    return crypto
+      .createHmac("sha256", secret)
+      .update(payload)
+      .digest("hex");
+  } catch {
+    // Fall through to fallback
   }
 
   // For environments without crypto module, use simpler fallback

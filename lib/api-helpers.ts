@@ -1,3 +1,5 @@
+import crypto from "crypto";
+
 /**
  * API Response wrapper
  */
@@ -108,7 +110,6 @@ export function generateWebhookSignature(
   payload: string,
   secret: string
 ): string {
-  const crypto = require("crypto");
   return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 

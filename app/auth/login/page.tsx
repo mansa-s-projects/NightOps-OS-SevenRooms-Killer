@@ -6,33 +6,33 @@ import { LoginForm } from "@/components/auth/LoginForm";
 
 export default function LoginPage() {
   return (
-    <section className="login-page">
+    <section className="luxury-login-page">
       <LoginBackgroundMotion />
 
-      <div className="login-light" aria-hidden="true" />
+      <div className="luxury-ambient-light" aria-hidden="true" />
 
-      <div className="login-layout">
-        <div className="brand-panel">
-          <Image
-            src="/logos/Main/ww-logo-transparent-3d.png"
-            alt="W&W Lounge"
-            width={1738}
-            height={905}
-            priority
-            unoptimized
-            className="brand-logo"
-          />
+      <div className="luxury-login-container">
+        <div className="luxury-brand-section">
+          <div className="luxury-brand-content">
+            <Image
+              src="/logos/Main/ww-logo-transparent-3d.png"
+              alt="W&W"
+              width={1738}
+              height={905}
+              priority
+              unoptimized
+              className="luxury-brand-logo"
+            />
 
-          <div className="brand-copy">
-            <p>PRIVATE OPERATIONS PORTAL</p>
-            <h1>
-              Welcome back. Sign in to manage your venues, teams and guest
-              operations.
-            </h1>
+            <div className="luxury-brand-text">
+              <span className="luxury-eyebrow">PRIVATE OPERATIONS PORTAL</span>
+              <h1 className="luxury-headline">Your operations, perfectly orchestrated.</h1>
+              <p className="luxury-supporting">Secure access for venue, team, and guest experience management.</p>
+            </div>
           </div>
         </div>
 
-        <div className="login-card-wrapper">
+        <div className="luxury-form-section">
           <LoginForm />
         </div>
       </div>

@@ -120,7 +120,7 @@ export default async function GatewayPage() {
         </div>
 
         {/* Fallback if no venues */}
-        {!venues || venues.length === 0 && (
+        {(!venues || venues.length === 0) && (
           <div className="text-center text-gray-400">
             No venues configured. Please contact your administrator.
           </div>

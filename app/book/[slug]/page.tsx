@@ -37,7 +37,7 @@ export default async function BookPage({ params }: PageProps) {
 
   // 3. Get services for all calendars
   const calendarIds = calendars?.map((c) => c.id) ?? [];
-  let services: Record<string, any[]> = {};
+  const services: Record<string, any[]> = {};
 
   if (calendarIds.length > 0) {
     const { data: allServices } = await supabase

@@ -31,8 +31,7 @@ export async function requireAuth(): Promise<string> {
   const { data, error } = await supabase.auth.getUser();
 
   if (error || !data?.user) {
-    // throw new Error("Unauthorized");
-    return "dummy-user-id";
+    throw new Error("Unauthorized");
   }
 
   return data.user.id;
@@ -57,13 +56,7 @@ export async function getActiveMembership(organizationId: string, venueId?: stri
   const { data, error } = await query.single();
 
   if (error || !data) {
-    // throw new Error("Forbidden: You do not have access to this context.");
-    return {
-      userId,
-      organizationId: 'dummy-org-id',
-      venueId: venueId || 'dummy-venue-id',
-      role: 'platform_owner' as NightOpsRole,
-    };
+    throw new Error("Forbidden: You do not have access to this context.");
   }
 
   return {
@@ -120,3 +113,4 @@ export function assertVenueAccess(context: UserContext, targetVenueId: string) {
     throw new Error("Forbidden: You do not have access to this venue.");
   }
 }
+

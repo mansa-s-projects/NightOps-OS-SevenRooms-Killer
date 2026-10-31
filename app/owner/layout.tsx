@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { requireUser, requireOrganizationMembership } from "@/lib/auth/guards";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 /**
  * Owner layout: server-side auth guard wrapper.
@@ -13,17 +15,20 @@ export default async function OwnerLayout({
   await requireUser();
 
   // Guard: require organization membership (W&W)
-  // TODO: resolve the canonical W&W org ID from the database or config
-  // For now, using a placeholder — this should be updated to fetch the real org ID
-  // or use an env var
-  const W_AND_W_ORG_ID = "w-and-w"; // placeholder — actual UUID needed
+  // Look up the real W&W organization ID from the database
+  const serviceRole = createServiceRoleClient();
+  const { data: organization, error } = await serviceRole
+    .from("organizations")
+    .select("id")
+    .eq("slug", "w-and-w")
+    .single();
 
-  try {
-    await requireOrganizationMembership(W_AND_W_ORG_ID);
-  } catch (e) {
-    // If membership check fails, the guard function will have already redirected
-    // This catch is just for safety
+  if (error || !organization) {
+    redirect("/select-venue");
   }
+
+  // Check membership against the real organization ID
+  await requireOrganizationMembership(organization.id);
 
   return children;
 }

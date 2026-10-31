@@ -218,7 +218,7 @@ export default function FloorPage() {
           }}
         />
 
-        <PageWrapper style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
+        <PageWrapper className="p-4 md:p-10" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
           {error && (
             <div className="p-4 bg-red-500/20 border border-red-500/50 rounded text-red-300 text-sm">
               {error}
@@ -226,7 +226,7 @@ export default function FloorPage() {
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {Object.entries(statusCounts).map(([status, count]) => (
               <button
                 key={status}
@@ -249,9 +249,84 @@ export default function FloorPage() {
               No tables found
             </div>
           ) : (
-            <div className="bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
-              <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
-            </div>
+            <>
+              {/* Desktop Table View */}
+              <div className="hidden md:block bg-[#1a1a1a] border border-[#333] rounded-lg overflow-hidden shadow-2xl">
+                <Table columns={columns} rows={tableRows as any} renderCell={renderCell} striped />
+              </div>
+
+              {/* Mobile Card View */}
+              <div className="block md:hidden space-y-3">
+                {filteredTables.map((table) => {
+                  const colors: Record<string, string> = {
+                    available: "#57c98a",
+                    reserved: "#3b82f6",
+                    seated: "#a555d8",
+                    unavailable: "#6b7280",
+                  };
+                  return (
+                    <div
+                      key={table.id}
+                      className="bg-[#151518] border border-white/5 rounded-xl p-4 flex flex-col gap-3 shadow-md"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-extrabold text-[#d8aa55] tracking-wider">
+                            {table.code}
+                          </span>
+                          <span className="text-xs text-white/50">
+                            · {table.capacity || 2} PAX
+                          </span>
+                        </div>
+                        <span
+                          className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
+                          style={{
+                            backgroundColor: `${colors[table.status] || colors.available}15`,
+                            color: colors[table.status] || colors.available
+                          }}
+                        >
+                          {table.status}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[9px] text-white/40 uppercase tracking-wider">Zone / Minimum Spend</span>
+                          <span className="text-xs font-semibold text-white/80">
+                            {table.zone || "Main"} · {table.minimum_spend ? `AED ${table.minimum_spend.toLocaleString()}` : "No minimum"}
+                          </span>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              setEditingTable(table);
+                              setFormData({
+                                code: table.code,
+                                capacity: table.capacity || 2,
+                                zone: table.zone || "main",
+                                status: table.status,
+                                minSpend: table.minimum_spend || 0,
+                              });
+                              setIsModalOpen(true);
+                            }}
+                            className="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center text-white/60 hover:text-white transition-colors"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            onClick={() => handleDelete(table.id)}
+                            className="w-8 h-8 rounded-lg bg-red-950/20 border border-red-500/10 flex items-center justify-center text-red-400 hover:text-red-300 transition-colors"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </PageWrapper>
       </section>

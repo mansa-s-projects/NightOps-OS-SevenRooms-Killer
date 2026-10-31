@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       guest_phone: guestPhone,
       guest_email: guestEmail,
       party_size: partySize,
-      reservation_date: reservationDate,
+      arrival_at: reservationDate,
       notes,
       status: "pending",
       source: "bio",

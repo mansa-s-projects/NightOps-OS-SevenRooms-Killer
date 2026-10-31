@@ -327,28 +327,32 @@ export default function ReportsPage() {
           </div>
 
           {/* Date range selector */}
-          <div className="flex gap-2">
-            {(["week", "month", "quarter", "year"] as const).map((range) => (
-              <button
-                key={range}
-                onClick={() => setDateRange(range)}
-                className={`px-3 py-1.5 rounded text-xs font-medium capitalize ${
-                  dateRange === range ? "bg-[#3b82f6] text-white" : "bg-[#222] text-gray-300"
-                }`}
-              >
-                {range}
+          <div className="flex flex-wrap gap-2 items-center">
+            <div className="flex gap-1.5">
+              {(["week", "month", "quarter", "year"] as const).map((range) => (
+                <button
+                  key={range}
+                  onClick={() => setDateRange(range)}
+                  className={`px-3 py-1.5 rounded text-xs font-medium capitalize ${
+                    dateRange === range ? "bg-[#3b82f6] text-white" : "bg-[#222] text-gray-300"
+                  }`}
+                >
+                  {range}
+                </button>
+              ))}
+            </div>
+            <div className="hidden sm:block flex-1" />
+            <div className="flex gap-1.5 flex-wrap">
+              <button onClick={() => handleExport("csv")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
+                ⬇ CSV
               </button>
-            ))}
-            <div className="flex-1" />
-            <button onClick={() => handleExport("csv")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
-              ⬇ CSV
-            </button>
-            <button onClick={() => handleExport("pdf")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
-              ⬇ PDF
-            </button>
-            <button onClick={() => handleExport("excel")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
-              ⬇ Excel
-            </button>
+              <button onClick={() => handleExport("pdf")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
+                ⬇ PDF
+              </button>
+              <button onClick={() => handleExport("excel")} className="px-3 py-1.5 rounded text-xs bg-[#222] text-gray-300 hover:bg-[#333]">
+                ⬇ Excel
+              </button>
+            </div>
           </div>
 
           {/* Executive Dashboard */}

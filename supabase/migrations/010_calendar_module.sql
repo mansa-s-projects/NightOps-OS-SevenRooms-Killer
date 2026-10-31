@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS calendar_bookings (
   room_id UUID REFERENCES bookable_rooms(id) ON DELETE SET NULL,
   reservation_id UUID REFERENCES reservations(id) ON DELETE SET NULL,
   event_id UUID REFERENCES events(id) ON DELETE SET NULL,
-  guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+  guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
   assigned_staff_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   booking_reference TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
@@ -347,6 +347,12 @@ DO $$ DECLARE
   t TEXT;
 BEGIN
   FOREACH t IN ARRAY tables LOOP
+    -- Child tables inherit scope through their parent, not a nonexistent org column.
+    -- The security recovery migration installs their parent-scoped policies.
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = t AND column_name = 'organization_id') THEN
+      CONTINUE;
+    END IF;
     EXECUTE format('DROP POLICY IF EXISTS %I_select ON %I', t, t);
     EXECUTE format('DROP POLICY IF EXISTS %I_insert ON %I', t, t);
     EXECUTE format('DROP POLICY IF EXISTS %I_update ON %I', t, t);
@@ -432,5 +438,5 @@ CREATE OR REPLACE FUNCTION check_booking_conflict(
   WHERE calendar_id = p_calendar_id
     AND status NOT IN ('cancelled', 'no_show')
     AND (p_exclude_booking_id IS NULL OR id != p_exclude_booking_id)
-    AND tsrange(starts_at, ends_at) && tsrange(p_starts_at, p_ends_at);
+    AND tstzrange(starts_at, ends_at) && tstzrange(p_starts_at, p_ends_at);
 $$;

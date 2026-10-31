@@ -10,12 +10,23 @@ import {
   BookingServicesRepository,
   BookableRoomsRepository,
   BookableEquipmentRepository,
-  AvailabilitySchedulesRepository,
-  AvailabilityRulesRepository,
-  CalendarBookingsRepository,
   CalendarConnectionsRepository,
-  CalendarEventsRepository,
 } from "@/lib/repositories/calendar-repository";
+import {
+  listCalendarEventsAction,
+  listCalendarBookingsAction,
+  createCalendarBookingAction,
+  updateCalendarBookingAction,
+  createCalendarEventAction,
+  listAvailabilitySchedulesAction,
+  listAvailabilityRulesAction,
+  updateAvailabilityScheduleAction,
+  createAvailabilityScheduleAction,
+  deleteAvailabilityScheduleAction,
+  updateAvailabilityRuleAction,
+  createAvailabilityRuleAction,
+  deleteAvailabilityRuleAction,
+} from "@/lib/actions/db";
 
 // ─── Types ───────────────────────────────────────────────────
 type TabKey =
@@ -380,7 +391,8 @@ export default function CalendarPage() {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-3 text-xs font-semibold uppercase tracking-wider whitespace-nowrap transition-colors border-b-2 ${
+              style={{ flexShrink: 0 }}
+              className={`px-4 py-3 text-xs font-semibold uppercase tracking-wider whitespace-nowrap transition-colors border-b-2 shrink-0 ${
                 activeTab === tab.key
                   ? "text-[#d8aa55] border-[#d8aa55]"
                   : "text-gray-500 border-transparent hover:text-gray-300 hover:border-gray-500"
@@ -396,7 +408,7 @@ export default function CalendarPage() {
           {activeTab === "calendar" && <CalendarTab venueId={venueId} organizationId={organizationId} supabase={supabase} venueSlug={venueSlug} />}
           {activeTab === "calendars" && <CalendarsTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
           {activeTab === "services" && <ServicesTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
-          {activeTab === "availability" && <AvailabilityTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
+          {activeTab === "availability" && <AvailabilityTab venueId={venueId} organizationId={organizationId} supabase={supabase} venueSlug={venueSlug} />}
           {activeTab === "rooms" && <RoomsTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
           {activeTab === "equipment" && <EquipmentTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
           {activeTab === "booking-pages" && <BookingPagesTab venueId={venueId} organizationId={organizationId} supabase={supabase} />}
@@ -453,8 +465,8 @@ function CalendarTab({
         .toISOString().split("T")[0];
 
       const [eventsData, bookingsData] = await Promise.all([
-        CalendarEventsRepository.list(supabase, { organizationId, venueId, dateFrom: monthStart, dateTo: monthEnd }),
-        CalendarBookingsRepository.list(supabase, { organizationId, venueId, dateFrom: monthStart, dateTo: monthEnd }),
+        listCalendarEventsAction(venueSlug, monthStart, monthEnd),
+        listCalendarBookingsAction(venueSlug, monthStart, monthEnd),
       ]);
       setEvents(eventsData || []);
       setBookings(bookingsData || []);
@@ -474,9 +486,9 @@ function CalendarTab({
       if (!formData.title || !formData.starts_at) { setError("Title and start time required"); return; }
       try {
         if (editingBooking) {
-          await CalendarBookingsRepository.update(supabase, editingBooking.id, organizationId, formData);
+          await updateCalendarBookingAction(venueSlug, editingBooking.id, formData);
         } else if (mode === "booking") {
-          await CalendarBookingsRepository.create(supabase, {
+          await createCalendarBookingAction(venueSlug, {
             organization_id: organizationId,
             venue_id: venueId,
             title: formData.title,
@@ -491,7 +503,7 @@ function CalendarTab({
             booking_reference: `BK-${Date.now().toString(36).toUpperCase()}`,
           });
         } else {
-          await CalendarEventsRepository.create(supabase, {
+          await createCalendarEventAction(venueSlug, {
             organization_id: organizationId,
             venue_id: venueId,
             title: formData.title,
@@ -991,7 +1003,7 @@ function ServicesTab({ venueId, organizationId, supabase }: { venueId: string; o
 // ═══════════════════════════════════════════════════════════════
 // ║  TAB 4: AVAILABILITY — schedules + weekly hour rules      ║
 // ═══════════════════════════════════════════════════════════════
-function AvailabilityTab({ venueId, organizationId, supabase }: { venueId: string; organizationId: string; supabase: any }) {
+function AvailabilityTab({ venueId, organizationId, supabase, venueSlug }: { venueId: string; organizationId: string; supabase: any; venueSlug: string }) {
   const [schedules, setSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1006,7 +1018,7 @@ function AvailabilityTab({ venueId, organizationId, supabase }: { venueId: strin
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const data = await AvailabilitySchedulesRepository.list(supabase, { organizationId, venueId });
+      const data = await listAvailabilitySchedulesAction(venueSlug);
       setSchedules(data || []);
     } catch { setError("Failed to load schedules"); } finally { setLoading(false); }
   }, [supabase, organizationId, venueId]);
@@ -1015,7 +1027,7 @@ function AvailabilityTab({ venueId, organizationId, supabase }: { venueId: strin
   const loadRules = useCallback(async (scheduleId: string) => {
     setRulesLoading(true);
     try {
-      const data = await AvailabilityRulesRepository.list(supabase, { scheduleId });
+      const data = await listAvailabilityRulesAction(scheduleId);
       setRules(data || []);
     } catch { setError("Failed to load rules"); } finally { setRulesLoading(false); }
   }, [supabase]);
@@ -1031,15 +1043,15 @@ function AvailabilityTab({ venueId, organizationId, supabase }: { venueId: strin
     setSaving(true);
     try {
       const payload = { ...formData, organization_id: organizationId, venue_id: venueId };
-      if (editing) { await AvailabilitySchedulesRepository.update(supabase, editing.id, organizationId, payload); }
-      else { await AvailabilitySchedulesRepository.create(supabase, payload); }
+      if (editing) { await updateAvailabilityScheduleAction(venueSlug, editing.id, payload); }
+      else { await createAvailabilityScheduleAction(venueSlug, payload); }
       setIsModalOpen(false); setEditing(null); load();
     } catch { setError("Failed to save"); } finally { setSaving(false); }
   }, [formData, supabase, organizationId, venueId, editing, load]);
 
   const handleDelete = useCallback(async (id: string) => {
     if (!confirm("Delete this schedule? This will remove all associated rules.")) return;
-    try { await AvailabilitySchedulesRepository.delete(supabase, id, organizationId); load(); }
+    try { await deleteAvailabilityScheduleAction(venueSlug, id); load(); }
     catch { setError("Failed to delete"); }
   }, [supabase, organizationId, load]);
 
@@ -1055,15 +1067,15 @@ function AvailabilityTab({ venueId, organizationId, supabase }: { venueId: strin
     if (!expandedSchedule) return;
     try {
       const payload = { schedule_id: expandedSchedule, ...ruleForm };
-      if (editingRule) { await AvailabilityRulesRepository.update(supabase, editingRule.id, payload); }
-      else { await AvailabilityRulesRepository.create(supabase, payload); }
+      if (editingRule) { await updateAvailabilityRuleAction(editingRule.id, payload); }
+      else { await createAvailabilityRuleAction(payload); }
       setRuleModalOpen(false); setEditingRule(null); loadRules(expandedSchedule);
     } catch { setError("Failed to save rule"); }
   }, [ruleForm, supabase, expandedSchedule, editingRule, loadRules]);
 
   const handleDeleteRule = useCallback(async (id: string) => {
     if (!confirm("Delete this rule?")) return;
-    try { await AvailabilityRulesRepository.delete(supabase, id); if (expandedSchedule) loadRules(expandedSchedule); }
+    try { await deleteAvailabilityRuleAction(id); if (expandedSchedule) loadRules(expandedSchedule); }
     catch { setError("Failed to delete rule"); }
   }, [supabase, expandedSchedule, loadRules]);
 

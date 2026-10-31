@@ -65,10 +65,27 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json() as Record<string, unknown>;
-    const { name, slug, accent_color } = body;
+    const { name, slug, accent_color, organization_id } = body;
 
     if (!name || !slug) {
       return apiError("Missing required fields: name, slug", 400);
+    }
+
+    if (!organization_id) {
+      return apiError("Missing required field: organization_id", 400);
+    }
+
+    // Verify user has permission to create venues in this organization
+    const { data: membership } = await supabase
+      .from("memberships")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("organization_id", organization_id as string)
+      .eq("active", true)
+      .single();
+
+    if (!membership) {
+      return apiError("Not authorized to create venues in this organization", 403);
     }
 
     const { data: venue, error } = await supabase
@@ -78,6 +95,7 @@ export async function POST(req: Request) {
         slug: slug as string,
         accent_color: (accent_color as string) || "#d8aa55",
         status: "active",
+        organization_id: organization_id as string,
       }])
       .select()
       .single();

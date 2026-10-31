@@ -1,12 +1,15 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ExpandableNavGroup } from "./ExpandableNavGroup";
 import { staffNavChildren } from "./StaffSubNav";
 import { floorNavChildren } from "./FloorSubNav";
 import { getVenueBrand } from "@/lib/venue-branding";
 import { useSidebar } from "@/lib/hooks/useSidebar";
+import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
+import { useUserIdentity, getDisplayName, getInitials, getRoleLabel } from "@/lib/hooks/useUserIdentity";
 import type { NavChild } from "./types";
 
 interface NavItem {
@@ -71,9 +74,113 @@ function getRouteMatch(pathname: string, venue: string, item: NavItem): "active"
 
 export function CommandSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { collapsed, mobileOpen, toggleCollapse, closeMobile, venueSlug } = useSidebar();
+  const supabase = useSupabaseClient();
   const brand = getVenueBrand(venueSlug);
   const replaceVenueSlug = (href: string) => href.replace("[venueSlug]", venueSlug);
+
+  // Venues the current user is allowed to switch to (venue access is enforced
+  // server-side too; this simply stops routing to unauthorized venues).
+  const [allowedVenues, setAllowedVenues] = useState<string[]>([]);
+  const { identity, refresh: refreshIdentity } = useUserIdentity(venueSlug);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/venues");
+        if (!res.ok) return;
+        const json = await res.json();
+        const slugs: string[] = (json.venues || []).map((v: any) => v.slug);
+        const allowed: string[] = [];
+        await Promise.all(
+          slugs.map(async (slug: string) => {
+            try {
+              const r = await fetch(`/api/auth/venue-access?slug=${encodeURIComponent(slug)}`);
+              const j = await r.json();
+              if (j.authorized === true) allowed.push(slug);
+            } catch {
+              /* authorized default false */
+            }
+          })
+        );
+        if (!cancelled) {
+          setAllowedVenues(allowed.length > 0 ? allowed.filter((s) => s !== venueSlug) : []);
+        }
+      } catch {
+        /* fall through to current-venue-only */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [venueSlug]);
+
+  // Seed the profile edit form whenever identity refreshes
+  useEffect(() => {
+    if (identity.profile) {
+      const timer = window.setTimeout(() => {
+        setProfileName(identity.profile?.full_name || "");
+        setProfilePhone(identity.profile?.phone || "");
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [identity]);
+
+  const handleEditProfileSave = async () => {
+    if (!profileName.trim()) {
+      setProfileMsg("Name cannot be empty");
+      return;
+    }
+    setProfileSaving(true);
+    setProfileMsg(null);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name: profileName.trim(), phone: profilePhone.trim() || null }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Failed to update profile");
+      setProfileMsg("Profile updated");
+      await refreshIdentity();
+      window.setTimeout(() => {
+        setEditProfileOpen(false);
+        setProfileMsg(null);
+      }, 900);
+    } catch (err) {
+      setProfileMsg(err instanceof Error ? err.message : "Failed to update profile");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await supabase.auth.signOut();
+      // Purge venue-scoped client state so no stale identity survives.
+      ["floor-editor-latest", "sidebar-collapsed"].forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* proceed to redirect regardless */
+    }
+    router.push("/auth/login");
+    router.refresh();
+  };
+
+  const venueOptions = Array.from(new Set([venueSlug, ...allowedVenues]));
+  const displayName = getDisplayName(identity);
+  const displayRole = getRoleLabel(identity);
+  const initials = getInitials(displayName);
 
   const sidebarContent = (
     <>
@@ -91,13 +198,32 @@ export function CommandSidebar() {
 
       <div className="sb-venue">
         <span className="sb-eyebrow">ACTIVE COMMAND</span>
-        <select value={venueSlug} onChange={() => {}} aria-label="Select venue" className="sb-venue-select">
-          <option value="ora">ORA Club Dubai</option>
-          <option value="avenue" disabled>Avenue Club — Coming soon</option>
-          <option value="black-tape" disabled>Black Tape — Coming soon</option>
+        <select
+          value={venueSlug}
+          onChange={(e) => {
+            const nextVenue = e.target.value;
+            const parts = pathname.split("/");
+            if (parts[1] === "v" && parts[2] === venueSlug) {
+              parts[2] = nextVenue;
+              router.push(parts.join("/"));
+            } else {
+              router.push(`/v/${nextVenue}/command`);
+            }
+          }}
+          aria-label="Select venue"
+          className="sb-venue-select"
+        >
+          {venueOptions.map((slug) => {
+            const b = getVenueBrand(slug);
+            return (
+              <option key={slug} value={slug}>
+                {b?.name || slug}
+              </option>
+            );
+          })}
         </select>
         <div className="sb-live">
-          <i /> LIVE · ORA OPEN
+          <i /> LIVE · {brand?.name} OPEN
         </div>
       </div>
 
@@ -155,15 +281,123 @@ export function CommandSidebar() {
       </button>
 
       <div className="sb-foot">
-        <div className="sb-avatar">MM</div>
+        <button
+          className="sb-foot-user"
+          onClick={() => setAccountMenuOpen((v) => !v)}
+          aria-label="Account menu"
+          aria-expanded={accountMenuOpen}
+        >
+          <div className="sb-avatar">{initials}</div>
+          {!collapsed && (
+            <div className="sb-foot-text">
+              <span className="sb-foot-name">{displayName}</span>
+              <span className="sb-foot-role">
+                {identity.isDevBypass ? (
+                  <em className="sb-dev-badge" title="Development bypass active">DEV</em>
+                ) : null}
+                <span className="sb-foot-role-text">{displayRole}</span>
+              </span>
+            </div>
+          )}
+        </button>
         {!collapsed && (
-          <div className="sb-foot-text">
-            <span className="sb-foot-name">Mansa Musa</span>
-            <span className="sb-foot-role">Group Supervisor</span>
-          </div>
+          <button
+            className="sb-foot-menu"
+            aria-label="Account options"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+          >
+            •••
+          </button>
         )}
-        {!collapsed && <button className="sb-foot-menu">•••</button>}
+
+        {accountMenuOpen && (
+          <>
+            <div className="sb-menu-backdrop" onClick={() => setAccountMenuOpen(false)} />
+            <div className="sb-account-menu" role="menu">
+              <div className="sb-account-header">
+                <strong>{displayName}</strong>
+                <span>{identity.profile?.email || identity.user?.email || "—"}</span>
+                {identity.isDevBypass && (
+                  <em className="sb-dev-badge">Development Bypass</em>
+                )}
+              </div>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setProfileName(identity.profile?.full_name || "");
+                  setProfilePhone(identity.profile?.phone || "");
+                  setProfileMsg(null);
+                  setEditProfileOpen(true);
+                  setAccountMenuOpen(false);
+                }}
+              >
+                ✎ Edit Profile
+              </button>
+              <a
+                role="menuitem"
+                href="/auth/reset-password"
+                onClick={() => setAccountMenuOpen(false)}
+              >
+                🔑 Change Password
+              </a>
+              <button
+                role="menuitem"
+                onClick={() => setAccountMenuOpen(false)}
+                title={identity.isPlatformOwner ? "Platform administrator" : undefined}
+              >
+                🛡 My Permissions: {displayRole}
+              </button>
+              <div className="sb-account-sep" />
+              <button
+                role="menuitem"
+                className="sb-account-signout"
+                onClick={handleSignOut}
+                disabled={isSigningOut}
+              >
+                {isSigningOut ? "Signing out…" : "⏻ Sign Out"}
+              </button>
+            </div>
+          </>
+        )}
       </div>
+
+      {/* Edit Profile modal */}
+      {editProfileOpen && (
+        <div className="sb-modal-backdrop" onClick={() => !profileSaving && setEditProfileOpen(false)}>
+          <div className="sb-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <h4>Edit Profile</h4>
+            <label>
+              Full name
+              <input
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="Your full name"
+                disabled={profileSaving}
+              />
+            </label>
+            <label>
+              Phone
+              <input
+                type="tel"
+                value={profilePhone}
+                onChange={(e) => setProfilePhone(e.target.value)}
+                placeholder="+971 …"
+                disabled={profileSaving}
+              />
+            </label>
+            <p className="sb-modal-msg">{profileMsg}</p>
+            <div className="sb-modal-actions">
+              <button type="button" onClick={() => setEditProfileOpen(false)} disabled={profileSaving}>
+                Cancel
+              </button>
+              <button type="button" className="sb-primary" onClick={handleEditProfileSave} disabled={profileSaving}>
+                {profileSaving ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 

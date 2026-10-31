@@ -3,7 +3,14 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSupabaseClient } from "@/lib/hooks/useSupabaseClient";
-import { ReservationsRepository } from "@/lib/repositories/reservations";
+import { 
+  listReservationsAction, 
+  createReservationAction, 
+  updateReservationAction, 
+  updateReservationStatusAction, 
+  deleteReservationAction, 
+  getReservationSummaryStatsAction 
+} from "@/lib/actions/db";
 
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import { SummaryCards } from "@/components/reservations/SummaryCards";
@@ -85,7 +92,7 @@ export default function ReservationsPage() {
       if (dateTo) filters.dateTo = dateTo;
       if (query) filters.search = query;
 
-      const data = await ReservationsRepository.list(supabase, filters);
+      const data = await listReservationsAction(venueSlug, filters);
       setReservations(data || []);
     } catch (err: any) {
       console.error("Failed to load reservations:", err);
@@ -98,7 +105,7 @@ export default function ReservationsPage() {
   const loadStats = useCallback(async () => {
     try {
       setStatsLoading(true);
-      const s = await ReservationsRepository.getSummaryStats(supabase);
+      const s = await getReservationSummaryStatsAction(venueSlug);
       setStats(s);
     } catch (err) {
       console.error("Failed to load stats:", err);
@@ -140,9 +147,9 @@ export default function ReservationsPage() {
     async (data: any) => {
       try {
         if (editingReservation) {
-          await ReservationsRepository.update(supabase, editingReservation.id, data);
+          await updateReservationAction(venueSlug, editingReservation.id, data);
         } else {
-          await ReservationsRepository.create(supabase, data);
+          await createReservationAction(venueSlug, data);
         }
         setEditingReservation(null);
         await loadReservations();
@@ -177,7 +184,7 @@ export default function ReservationsPage() {
         );
 
         try {
-          await ReservationsRepository.updateStatus(supabase, reservation.id, {
+          await updateReservationStatusAction(venueSlug, reservation.id, {
             status: targetStatus,
             changed_by: "staff",
           });
@@ -193,7 +200,7 @@ export default function ReservationsPage() {
 
       if (action === "delete") {
         try {
-          await ReservationsRepository.delete(supabase, reservation.id);
+          await deleteReservationAction(venueSlug, reservation.id);
           await loadReservations();
           await loadStats();
         } catch (err) {
@@ -205,7 +212,7 @@ export default function ReservationsPage() {
       if (action === "duplicate") {
         try {
           const { id, created_at, updated_at, ...rest } = reservation;
-          await ReservationsRepository.create(supabase, rest);
+          await createReservationAction(venueSlug, rest);
           await loadReservations();
           await loadStats();
         } catch (err) {
@@ -232,9 +239,9 @@ export default function ReservationsPage() {
       if (action === "send_confirmation" || action === "resend") {
         try {
           const newStatus = action === "resend" ? "queued" : "queued";
-          await ReservationsRepository.update(supabase, reservation.id, {
+          await updateReservationAction(venueSlug, reservation.id, {
             confirmation_status: newStatus,
-          } as any);
+          });
           await loadReservations();
         } catch (err) {
           console.error("Failed to send confirmation:", err);
@@ -302,10 +309,10 @@ export default function ReservationsPage() {
         return (
           <div>
             <div style={{ color: "#e0e0e0", fontSize: "11px", fontWeight: 500 }}>
-              {formatDate(res.reservation_date)}
+              {formatDate(res.arrival_at)}
             </div>
             <div style={{ color: "#5d6463", fontSize: "10px" }}>
-              {formatTime(res.reservation_date)}
+              {formatTime(res.arrival_at)}
             </div>
           </div>
         );

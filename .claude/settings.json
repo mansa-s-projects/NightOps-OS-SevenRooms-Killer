@@ -9,11 +9,16 @@
       "Bash(ls -la \"c:\\\\WORKSPACE\\\\ACTIVE\\\\NightOps-OS-SevenRooms-Killer\\\\\" | head -30)",
       "Read(//c/WORKSPACE/ACTIVE/**)",
       "Bash(git status *)",
-      "mcp__claude_ai_Supabase__list_projects"
+      "mcp__claude_ai_Supabase__list_projects",
+      "Bash(npx eslint *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(vercel env *)"
     ],
     "additionalDirectories": [
       "C:\\WORKSPACE\\ACTIVE\\NightOps-OS-SevenRooms-Killer\\app\\v\\[venueSlug\\]\\staff",
-      "c:\\Users\\mansa\\.claude\\projects\\c--WORKSPACE-ACTIVE-NightOps-OS-SevenRooms-Killer\\memory"
+      "c:\\Users\\mansa\\.claude\\projects\\c--WORKSPACE-ACTIVE-NightOps-OS-SevenRooms-Killer\\memory",
+      "C:\\Users\\mansa\\Desktop"
     ]
   }
 }

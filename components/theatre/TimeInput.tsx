@@ -28,17 +28,12 @@ export function TimeInput({
   const [minutes, setMinutes] = useState(
     value ? parseInt(value.split(":")[1]) : 0
   );
-  const [display, setDisplay] = useState(value || "");
 
-  useEffect(() => {
-    const h = String(hours).padStart(2, "0");
-    const m = String(minutes).padStart(2, "0");
-    const formatted = `${h}:${m}`;
-    setDisplay(formatted);
-  }, [hours, minutes]);
+  const display = value || (isOpen || hours > 0 || minutes > 0 ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}` : "");
 
   const handleApply = () => {
-    onChange?.(display);
+    const currentDisplay = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    onChange?.(currentDisplay);
     setIsOpen(false);
   };
 

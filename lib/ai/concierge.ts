@@ -3,23 +3,63 @@ import "server-only";
 /**
  * NightOps AI Concierge — server-side OpenRouter integration.
  *
- * Uses the OpenRouter chat completions API directly (no SDK dependency) so it
- * works regardless of which model the project's key is entitled to. Streaming
- * is supported for a live, token-by-token reply experience in the UI.
+ * Uses 100% FREE models from OpenRouter — no credits needed.
+ * Models are tried in priority order; if one fails (429/503/overloaded)
+ * the next is automatically attempted.
  *
  * Required env:
- *   - OPENROUTER_API_KEY            (server-only, never exposed to the client)
- *   - NEXT_PUBLIC_OPENROUTER_BASE_URL (defaults to https://openrouter.ai/api/v1)
- *   - OPENROUTER_MODEL              (optional override, e.g. anthropic/claude-3.5-sonnet)
+ *   - OPENROUTER_API_KEY  (your OpenRouter key — free tier is fine)
+ *
+ * Optional env:
+ *   - OPENROUTER_MODEL    (force a specific model, overrides free list)
+ *   - NEXT_PUBLIC_APP_URL (used as HTTP-Referer header)
  */
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
+const BASE_URL = "https://openrouter.ai/api/v1";
 
 const API_KEY = (process.env.OPENROUTER_API_KEY || "").trim();
 
-const DEFAULT_MODEL = "deepseek/deepseek-chat";
-export const CONCIERGE_MODEL = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
+/**
+ * Priority-ordered list of FREE OpenRouter models (all have `:free` suffix).
+ * These are free with any OpenRouter account — no credits required.
+ * We try them in order and fall back if one is rate-limited or overloaded.
+ *
+ * @see https://openrouter.ai/models?q=:free
+ */
+export const FREE_MODELS = [
+  // Google Gemini family (fastest, most available)
+  "google/gemini-2.0-flash-exp:free",         // Gemini 2.0 Flash Exp — state-of-the-art free
+  "google/gemini-flash-1.5-8b:free",          // Gemini Flash 1.5 8B — extremely fast
+  "google/gemini-1.5-flash:free",             // Gemini 1.5 Flash — consistent performer
+
+  // Meta Llama family (strong open-source models)
+  "meta-llama/llama-3.3-70b-instruct:free",   // Llama 3.3 70B — strongest open-source
+  "meta-llama/llama-3.1-70b-instruct:free",   // Llama 3.1 70B — reliable high-performance
+  "meta-llama/llama-3.2-11b-vision-instruct:free", // Llama 3.2 11B — vision-capable
+  "meta-llama/llama-3.1-8b-instruct:free",    // Llama 3.1 8B — lightweight & efficient
+
+  // Qwen family (Chinese LLMs, very capable)
+  "qwen/qwen3-8b:free",                       // Qwen 3 8B — multilingual
+  "qwen/qwen-2.5-7b-instruct:free",           // Qwen 2.5 7B — instruction-tuned
+
+  // DeepSeek family (reasoning & chat)
+  "deepseek/deepseek-r1:free",                // DeepSeek R1 — reasoning model
+  "deepseek/deepseek-chat:free",              // DeepSeek Chat v3 — general purpose
+
+  // Mistral family (European open-source)
+  "mistralai/mistral-7b-instruct:free",       // Mistral 7B — reliable fallback
+  "mistralai/mistral-nemo:free",              // Mistral Nemo — newer variant
+
+  // Additional fallbacks
+  "nousresearch/hermes-3-sonnet:free",        // Hermes 3 Sonnet — creative & conversational
+  "openchat/openchat-8b:free",                // OpenChat 8B — efficient alternative
+] as const;
+
+export type FreeModel = (typeof FREE_MODELS)[number];
+
+// Allow env override, otherwise use first free model as default
+export const CONCIERGE_MODEL: string =
+  process.env.OPENROUTER_MODEL || FREE_MODELS[0];
 
 export type ConciergeRole = "system" | "user" | "assistant";
 
@@ -51,85 +91,125 @@ export function isConciergeConfigured(): boolean {
 }
 
 function buildMessages(history: ConciergeMessage[]): ConciergeMessage[] {
-  // Ensure a system prompt anchors the conversation.
   const hasSystem = history.some((m) => m.role === "system");
   const base: ConciergeMessage[] = hasSystem
     ? history
     : [{ role: "system", content: CONCIERGE_SYSTEM_PROMPT }, ...history];
-  // Clamp history to the last 20 messages to bound token usage.
+  // Clamp to last 20 messages to stay within free-tier context limits
   return base.slice(-20);
 }
 
+function makeHeaders() {
+  return {
+    Authorization: `Bearer ${API_KEY}`,
+    "Content-Type": "application/json",
+    "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://nightops.os",
+    "X-Title": "NightOps OS Concierge",
+  };
+}
+
+/** Models to try when the primary fails (429, 503, overloaded) */
+const RETRYABLE_STATUSES = new Set([429, 503, 502, 529]);
+
 /**
- * Stream a concierge reply. Returns the raw OpenRouter SSE stream body so the
- * route handler can forward it straight to the client.
+ * Stream a concierge reply using free models with automatic fallback.
+ * Returns the raw OpenRouter SSE stream body for forwarding to the client.
  */
 export async function streamConciergeReply(
-  history: ConciergeMessage[]
-): Promise<ReadableStream<Uint8Array>> {
+  history: ConciergeMessage[],
+  modelOverride?: string
+): Promise<{ stream: ReadableStream<Uint8Array>; model: string }> {
   if (!API_KEY) {
     throw new Error("Concierge is not configured (missing OPENROUTER_API_KEY).");
   }
 
-  const res = await fetch(`${BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://nightops.os",
-      "X-Title": "NightOps OS Concierge",
-    },
-    body: JSON.stringify({
-      model: CONCIERGE_MODEL,
-      messages: buildMessages(history),
-      stream: true,
-      temperature: 0.4,
-      max_tokens: 1024,
-    }),
-  });
+  const modelsToTry = modelOverride
+    ? [modelOverride, ...FREE_MODELS]
+    : [CONCIERGE_MODEL, ...FREE_MODELS.filter((m) => m !== CONCIERGE_MODEL)];
 
-  if (!res.ok || !res.body) {
+  let lastError = "";
+
+  for (const model of modelsToTry) {
+    const res = await fetch(`${BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        model,
+        messages: buildMessages(history),
+        stream: true,
+        temperature: 0.4,
+        max_tokens: 1024,
+      }),
+    });
+
+    if (res.ok && res.body) {
+      return { stream: res.body, model };
+    }
+
     const text = await res.text().catch(() => "");
-    throw new Error(`OpenRouter error ${res.status}: ${text.slice(0, 300)}`);
+    lastError = `${model} → ${res.status}: ${text.slice(0, 200)}`;
+
+    if (!RETRYABLE_STATUSES.has(res.status)) {
+      // Non-retryable error (e.g. 401 bad key, 400 bad request) — stop immediately
+      throw new Error(`OpenRouter error: ${lastError}`);
+    }
+
+    // 429/503 — model is overloaded, try next
+    console.warn(`[concierge] ${model} unavailable, trying next free model…`);
   }
 
-  return res.body;
+  throw new Error(`All free models failed. Last error: ${lastError}`);
 }
 
 /**
- * One-shot (non-streaming) reply — used for quick suggestions/tests.
+ * One-shot (non-streaming) reply with free-model fallback.
  */
 export async function conciergeReply(
-  history: ConciergeMessage[]
-): Promise<string> {
+  history: ConciergeMessage[],
+  modelOverride?: string
+): Promise<{ text: string; model: string }> {
   if (!API_KEY) {
     throw new Error("Concierge is not configured (missing OPENROUTER_API_KEY).");
   }
 
-  const res = await fetch(`${BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://nightops.os",
-      "X-Title": "NightOps OS Concierge",
-    },
-    body: JSON.stringify({
-      model: CONCIERGE_MODEL,
-      messages: buildMessages(history),
-      stream: false,
-      temperature: 0.4,
-      max_tokens: 1024,
-    }),
-  });
+  const modelsToTry = modelOverride
+    ? [modelOverride, ...FREE_MODELS]
+    : [CONCIERGE_MODEL, ...FREE_MODELS.filter((m) => m !== CONCIERGE_MODEL)];
 
-  if (!res.ok) {
+  let lastError = "";
+
+  for (const model of modelsToTry) {
+    const res = await fetch(`${BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        model,
+        messages: buildMessages(history),
+        stream: false,
+        temperature: 0.4,
+        max_tokens: 1024,
+      }),
+    });
+
+    if (res.ok) {
+      const json = (await res.json()) as {
+        choices?: { message?: { content?: string } }[];
+      };
+      return {
+        text: json.choices?.[0]?.message?.content?.trim() || "",
+        model,
+      };
+    }
+
     const text = await res.text().catch(() => "");
-    throw new Error(`OpenRouter error ${res.status}: ${text.slice(0, 300)}`);
+    lastError = `${model} → ${res.status}: ${text.slice(0, 200)}`;
+
+    if (!RETRYABLE_STATUSES.has(res.status)) {
+      throw new Error(`OpenRouter error: ${lastError}`);
+    }
+
+    console.warn(`[concierge] ${model} unavailable, trying next free model…`);
   }
 
-  const json = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  return json.choices?.[0]?.message?.content?.trim() || "";
+  throw new Error(`All free models failed. Last error: ${lastError}`);
 }

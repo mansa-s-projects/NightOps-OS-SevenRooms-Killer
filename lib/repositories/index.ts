@@ -325,8 +325,8 @@ export class ReservationRepository {
     // Return all rows; demo fallback handles the structured Reservation shape.
     const { data, error } = await supabase
       .from("reservations")
-      .select("id, reservation_date, guest_count, contact_phone, conversation_summary, status, created_at")
-      .order("reservation_date", { ascending: false });
+      .select("id, arrival_at, guest_count, contact_phone, conversation_summary, status, created_at")
+      .order("arrival_at", { ascending: false });
 
     if (error) return this.demoGetAll(venueId);
     // Map the flat live row to the structured Reservation type for callers.
@@ -336,7 +336,7 @@ export class ReservationRepository {
       organization_id: organizationId,
       guest_id: "",
       table_id: "",
-      arrival_time: r.reservation_date || new Date().toISOString(),
+      arrival_time: r.arrival_at || new Date().toISOString(),
       departure_time: null,
       pax: r.guest_count || 0,
       minimum_spend: 0,
@@ -370,7 +370,7 @@ export class ReservationRepository {
       organization_id: organizationId,
       guest_id: "",
       table_id: "",
-      arrival_time: r.reservation_date || new Date().toISOString(),
+      arrival_time: r.arrival_at || new Date().toISOString(),
       departure_time: null,
       pax: r.guest_count || 0,
       minimum_spend: 0,
@@ -400,7 +400,7 @@ export class ReservationRepository {
       .insert([
         {
           guest_count: reservation.pax,
-          reservation_date: reservation.arrival_time,
+          arrival_at: reservation.arrival_time,
           conversation_summary: reservation.notes || null,
           status: reservation.status,
         },

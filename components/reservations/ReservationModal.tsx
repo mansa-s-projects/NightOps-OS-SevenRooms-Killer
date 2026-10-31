@@ -12,7 +12,7 @@ interface ReservationModalProps {
 
 /**
  * Adapted to the LIVE flat `reservations` table (option B).
- * Columns available: contact_phone, guest_count, reservation_date,
+ * Columns available: contact_phone, guest_count, arrival_at,
  * conversation_summary, status. No guest_id / table_id / venue_id.
  */
 export function ReservationModal({
@@ -28,7 +28,7 @@ export function ReservationModal({
   const [formData, setFormData] = useState({
     contact_phone: initialData?.contact_phone || "",
     guest_count: initialData?.guest_count || 2,
-    reservation_date: initialData?.reservation_date || "",
+    arrival_at: initialData?.arrival_at || "",
     conversation_summary: initialData?.conversation_summary || "",
     status: initialData?.status || "pending",
   });
@@ -38,7 +38,7 @@ export function ReservationModal({
       setFormData({
         contact_phone: initialData?.contact_phone || "",
         guest_count: initialData?.guest_count || 2,
-        reservation_date: initialData?.reservation_date || "",
+        arrival_at: initialData?.arrival_at || "",
         conversation_summary: initialData?.conversation_summary || "",
         status: initialData?.status || "pending",
       });
@@ -139,11 +139,11 @@ export function ReservationModal({
               </label>
               <input
                 type="datetime-local"
-                value={formData.reservation_date}
+                value={formData.arrival_at}
                 onChange={(e) =>
                   setFormData({
                     ...formData,
-                    reservation_date: e.target.value,
+                    arrival_at: e.target.value,
                   })
                 }
                 className="w-full px-3 py-2 bg-[#222] border border-[#444] rounded text-white text-sm"

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS show_requests (
   venue_id UUID REFERENCES venues(id) ON DELETE CASCADE,
   event_id UUID REFERENCES events(id) ON DELETE SET NULL,
   reservation_id UUID REFERENCES reservations(id) ON DELETE SET NULL,
-  guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+  guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
   table_id TEXT,
   show_type TEXT NOT NULL CHECK (show_type IN ('champagne_parade','birthday_show','anniversary_show','vip_arrival','proposal','corporate_celebration','artist_arrival','custom_show')),
   occasion TEXT,
@@ -139,6 +139,12 @@ DO $$ DECLARE
   t TEXT;
 BEGIN
   FOREACH t IN ARRAY tables LOOP
+    -- Child tables inherit scope through their parent, not a nonexistent org column.
+    -- The security recovery migration installs their parent-scoped policies.
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = t AND column_name = 'organization_id') THEN
+      CONTINUE;
+    END IF;
     EXECUTE format('DROP POLICY IF EXISTS %I_select ON %I', t, t);
     EXECUTE format('DROP POLICY IF EXISTS %I_insert ON %I', t, t);
     EXECUTE format('DROP POLICY IF EXISTS %I_update ON %I', t, t);

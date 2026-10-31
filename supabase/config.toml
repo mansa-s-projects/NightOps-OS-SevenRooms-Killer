@@ -1,0 +1,59 @@
+# Supabase Local Development Configuration
+# Generated for NightOps-OS-SevenRooms-Killer
+
+[api]
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+max_rows = 1000
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[studio]
+port = 54323
+api_url = "http://127.0.0.1:54321"
+
+[inbucket]
+port = 54324
+smtp_port = 54325
+pop3_port = 54326
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+jwt_expiry = 3600
+enable_signup = true
+enable_anonymous_sign_ins = false
+min_password_length = 8
+password_required_characters = "aA@0"
+max_frequency_email_send = 60
+max_frequency_sms_send = 60
+external_email_enabled = false
+external_phone_enabled = false
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = false
+secure_email_change_enabled = true
+otp_expiry = 300
+
+[auth.sms]
+enable_signup = true
+otp_expiry = 300
+max_frequency = 60
+template = "Your OTP is {{ .Token }}"
+
+[auth.external]
+# Configure external OAuth providers here if needed
+
+[storage]
+enabled = true
+port = 54327
+file_size_limit = "50MiB"
+
+[edge_runtime]
+enabled = false

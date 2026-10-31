@@ -38,45 +38,6 @@ const VENUE_ACCENTS: Record<string, string> = {
   "black-tape": "#c9cbd0",
 };
 
-const DEV_FALLBACK_VENUES: VenueData[] = [
-  {
-    slug: "ora",
-    name: "ORA Club Dubai",
-    displayName: "ORA",
-    subtitle: "Al Habtoor City · Business Bay · Hilton Dubai Al Habtoor City",
-    status: "LIVE",
-    guests: 187,
-    staff: 24,
-    capacity: 85,
-    accent: "#d9ad61",
-    backgroundImage: "/logos/venues/ora.webp.png",
-  },
-  {
-    slug: "avenue",
-    name: "Avenue Club",
-    displayName: "AVENUE",
-    subtitle: "Shangri-La Dubai · Sheikh Zayed Road",
-    status: "LIVE",
-    guests: 142,
-    staff: 18,
-    capacity: 72,
-    accent: "#d64949",
-    backgroundImage: "/logos/venues/avenue.webp.png",
-  },
-  {
-    slug: "black-tape",
-    name: "Black Tape",
-    displayName: "BLACK TAPE",
-    subtitle: "Al Habtoor City · Business Bay · Hilton Dubai Al Habtoor City",
-    status: "LIVE",
-    guests: 96,
-    staff: 14,
-    capacity: 64,
-    accent: "#c9cbd0",
-    backgroundImage: "/logos/venues/tape.webp.png",
-  },
-];
-
 export default async function SelectVenuePage() {
   const user = await requireUser();
   const memberships = await loadUserMemberships(user.id);
@@ -91,10 +52,17 @@ export default async function SelectVenuePage() {
 
   let allowedSlugs: string[] = [];
 
+  // All W&W venues so unauthorized siblings can be rendered faded/locked
+  const { data: allVenues } = await serviceRole
+    .from("venues")
+    .select("id, slug, organization_id")
+    .order("name");
+
+  const wwuVenues: { slug: string; organization_id: string }[] = (allVenues || []).filter(
+    (v: any) => Boolean(VENUE_ACCENTS[v.slug] || VENUE_LOCATIONS[v.slug])
+  );
+
   if (user.isPlatformOwner) {
-    const { data: allVenues } = await serviceRole
-      .from("venues")
-      .select("slug");
     allowedSlugs = (allVenues || []).map((v: { slug: string }) => v.slug);
     if (process.env.NODE_ENV === "development") {
       console.log("[select-venue] platform owner: found", allowedSlugs.length, "venues via service role");
@@ -111,8 +79,33 @@ export default async function SelectVenuePage() {
     }
   }
 
+  const allowed = new Set(allowedSlugs);
+
+  // Which venues to render: everything under the orgs the user is affiliated
+  // with (their venue memberships / org memberships). Unauthorized ones are
+  // shown faded + non-clickable.
+  let knownSlugs = allowedSlugs;
+  if (!user.isPlatformOwner) {
+    const relatedOrgIds: string[] = [...memberships.org.map((o) => o.id)];
+    for (const v of wwuVenues) {
+      if (allowed.has(v.slug) && !relatedOrgIds.includes(v.organization_id)) {
+        relatedOrgIds.push(v.organization_id);
+      }
+    }
+    const uniqueOrgIds = Array.from(new Set(relatedOrgIds));
+    if (uniqueOrgIds.length > 0) {
+      const { data: orgVenues } = await serviceRole
+        .from("venues")
+        .select("slug")
+        .in("organization_id", uniqueOrgIds);
+      knownSlugs = Array.from(new Set((orgVenues || []).map((v: any) => v.slug)));
+    }
+  }
+
   const venueDetails: (VenueData | null)[] = await Promise.all(
-    allowedSlugs.map(async (slug) => {
+    knownSlugs.map(async (slug) => {
+      const locked = !allowed.has(slug);
+
       const { data: venue } = await serviceRole
         .from("venues")
         .select("id, name, slug, branding, max_capacity, live_guests, live_staff")
@@ -142,15 +135,13 @@ export default async function SelectVenuePage() {
         capacity: capacityPct,
         accent: branding?.accent || brandConfig?.accent || VENUE_ACCENTS[slug] || "#d8aa55",
         backgroundImage: bgImage || null,
-      } satisfies VenueData;
+        locked,
+        venueCount: wwuVenues.length,
+      } as VenueData & { locked: boolean; venueCount: number };
     })
   );
 
-  let venues = venueDetails.filter((v): v is VenueData => v !== null);
-
-  if (venues.length === 0 && process.env.NODE_ENV === "development") {
-    venues = DEV_FALLBACK_VENUES;
-  }
+  const venues = venueDetails.filter((v): v is VenueData => v !== null);
 
   return (
     <main className="min-h-screen text-white select-none" style={{ backgroundColor: "#070808" }}>
@@ -159,9 +150,9 @@ export default async function SelectVenuePage() {
         {/* Base */}
         <div className="absolute inset-0 bg-[#060708]" />
         {/* Large ambient color glows (venue accents) */}
-        <div className="absolute -top-40 -left-32 w-[46rem] h-[46rem] rounded-full blur-[140px]" style={{ background: "radial-gradient(circle, rgba(217,173,97,0.16), transparent 70%)" }} />
-        <div className="absolute -bottom-48 left-1/3 w-[42rem] h-[42rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(214,73,73,0.13), transparent 70%)" }} />
-        <div className="absolute -top-32 right-[-8rem] w-[44rem] h-[44rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(201,203,208,0.10), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -top-40 -left-32 w-[46rem] h-[46rem] rounded-full blur-[140px]" style={{ background: "radial-gradient(circle, rgba(217,173,97,0.16), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -bottom-48 left-1/3 w-[42rem] h-[42rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(214,73,73,0.13), transparent 70%)" }} />
+        <div className="absolute hidden sm:block -top-32 right-[-8rem] w-[44rem] h-[44rem] rounded-full blur-[150px]" style={{ background: "radial-gradient(circle, rgba(201,203,208,0.10), transparent 70%)" }} />
         {/* Faint blueprint grid */}
         <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.6) 1px,transparent 1px)", backgroundSize: "54px 54px" }} />
         {/* Diagonal sheen */}
@@ -173,7 +164,7 @@ export default async function SelectVenuePage() {
       {/* Content */}
       <div className="relative z-10 mx-auto" style={{ maxWidth: "1600px" }}>
         {/* ── Compact Header ── */}
-        <header className="flex items-center justify-end" style={{ padding: "28px clamp(24px,4vw,72px) 0" }}>
+        <header className="flex items-center justify-end" style={{ padding: "20px clamp(16px,4vw,72px) 0" }}>
           {/* Right section */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5">
@@ -193,20 +184,20 @@ export default async function SelectVenuePage() {
         </header>
 
         {/* ── Hero Section (centered) ── */}
-        <div className="text-center" style={{ padding: "44px clamp(24px,4vw,72px) 0" }}>
-          <h2 className="text-[clamp(26px,3vw,40px)] font-semibold tracking-[0.06em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_20px_rgba(217,173,97,0.2)]">
+        <div className="text-center" style={{ padding: "28px clamp(16px,4vw,72px) 0" }}>
+          <h2 className="text-[clamp(24px,3vw,40px)] font-semibold tracking-[0.06em] text-[#d9ad61] leading-[1.05] drop-shadow-[0_2px_20px_rgba(217,173,97,0.2)]">
             SELECT VENUE
           </h2>
         </div>
 
         {/* ── Vehicle Grid ── */}
-        <div style={{ padding: "32px clamp(24px,4vw,72px) 80px" }}>
+        <div style={{ padding: "24px clamp(16px,4vw,72px) 64px" }}>
           {venues.length > 0 ? (
             <div
-              className="grid w-full"
+              className="grid w-full venue-grid-cols"
               style={{
                 gridTemplateColumns: "repeat(3,minmax(0,1fr))",
-                gap: "clamp(18px,2vw,30px)",
+                gap: "clamp(14px,2vw,30px)",
               }}
             >
               {/* Responsive override via style tag */}
@@ -222,7 +213,7 @@ export default async function SelectVenuePage() {
               }} />
               {venues.map((venue) => (
                 <div key={venue.slug} className="min-w-0 overflow-hidden">
-                  <VenuePickerCard venue={venue} />
+                  <VenuePickerCard venue={venue} locked={(venue as any)?.locked === true} />
                 </div>
               ))}
             </div>

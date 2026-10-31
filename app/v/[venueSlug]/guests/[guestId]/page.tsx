@@ -1,14 +1,20 @@
 "use client";
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { getGuestByIdAction } from "@/lib/actions/db";
 
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import { PageSkeleton, PageError } from "@/components/layout/PageStates";
 import { Table, type TableColumn, type TableRow } from "@/components/theatre/Table";
 
 const TAG_COLORS: Record<string, string> = {
   VIP: "#d8aa55",
+  vip: "#d8aa55",
   Whale: "#a555d8",
+  premium: "#a555d8",
   Local: "#57c98a",
+  regular: "#57c98a",
   Banned: "#eb5b5b",
   Industry: "#5588d8",
 };
@@ -18,23 +24,26 @@ export default function GuestProfilePage() {
   const router = useRouter();
   const venueSlug = (params?.venueSlug as string) || "ora";
   const guestId = params?.guestId as string;
-  const [active, setActive] = useState("guests");
+  
+  const [guest, setGuest] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
 
-  // Mock guest data
-  const guest = {
-    id: guestId,
-    name: "John Doe",
-    phone: "+1 555-0192",
-    email: "john@example.com",
-    instagram: "@johndoe",
-    lifetimeSpend: "$45,000",
-    avgSpend: "$3,750",
-    visits: 12,
-    noShows: 0,
-    tags: ["VIP", "Whale"],
-    notes: "Prefers Belvedere over Grey Goose. Extremely allergic to shellfish.",
-  };
+  useEffect(() => {
+    (async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await getGuestByIdAction(venueSlug, guestId);
+        setGuest(data);
+      } catch (err: any) {
+        setError(err.message || "Failed to load guest profile");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [venueSlug, guestId]);
 
   const HISTORY_MOCK = [
     { id: "r_1", date: "2026-07-12", event: "Techno Tuesdays", party: 4, spend: "$4,500", table: "VIP-1", status: "Seated" },
@@ -57,10 +66,31 @@ export default function GuestProfilePage() {
     return row[column.key];
   };
 
+  if (loading) {
+    return (
+      <section className="workspace">
+        <CommandHeader title="Guest Profile" subtitle="LOADING..." />
+        <PageSkeleton />
+      </section>
+    );
+  }
+
+  if (error || !guest) {
+    return (
+      <section className="workspace">
+        <CommandHeader title="Guest Profile" subtitle="ERROR" />
+        <PageError message={error || "Guest profile not found"} />
+      </section>
+    );
+  }
+
+  const name = guest.full_name || "Unknown Guest";
+  const tags = guest.vip_tier ? [guest.vip_tier] : [];
+
   return (
     <>
       <section className="workspace">
-        <CommandHeader title="Guest Profile" subtitle={guest.name.toUpperCase()} query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
+        <CommandHeader title="Guest Profile" subtitle={name.toUpperCase()} query={query} onQueryChange={setQuery} onAlertsClick={() => {}} onQuickActionClick={() => {}} />
         
         <div className="page" style={{ padding: "40px", display: "flex", flexDirection: "column", gap: "24px" }}>
           
@@ -71,9 +101,9 @@ export default function GuestProfilePage() {
             </button>
             <div>
               <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-                {guest.name}
+                {name}
                 <div className="flex gap-1 mt-1">
-                  {guest.tags.map(tag => {
+                  {tags.map(tag => {
                     const color = TAG_COLORS[tag] || "#788080";
                     return (
                       <span key={tag} className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border" style={{ backgroundColor: `${color}20`, borderColor: `${color}40`, color }}>
@@ -84,9 +114,9 @@ export default function GuestProfilePage() {
                 </div>
               </h1>
               <div className="text-gray-400 text-sm mt-1 flex gap-4">
-                <span>{guest.phone}</span>
-                <span>{guest.email}</span>
-                <span className="text-[#a555d8]">{guest.instagram}</span>
+                <span>{guest.phone || "No phone"}</span>
+                <span>{guest.email || "No email"}</span>
+                {guest.birthday && <span>Born: {guest.birthday}</span>}
               </div>
             </div>
           </div>
@@ -94,14 +124,14 @@ export default function GuestProfilePage() {
           {/* Top Metrics Strip */}
           <div className="grid grid-cols-4 gap-4">
             {[
-              { label: "Lifetime Spend", value: guest.lifetimeSpend, color: "#57c98a" },
-              { label: "Avg Spend/Visit", value: guest.avgSpend, color: "#d8aa55" },
-              { label: "Total Visits", value: guest.visits, color: "#fff" },
-              { label: "No Shows", value: guest.noShows, color: "#eb5b5b" },
+              { label: "Lifetime Spend", value: guest.lifetime_value !== undefined ? `AED ${guest.lifetime_value}` : "—", color: "#57c98a" },
+              { label: "Preferences", value: guest.preferences ? JSON.stringify(guest.preferences) : "None", color: "#d8aa55" },
+              { label: "Total Visits", value: "—", color: "#fff" },
+              { label: "No Shows", value: "—", color: "#eb5b5b" },
             ].map(metric => (
               <div key={metric.label} className="bg-[#1a1a1a] border border-[#333] p-5 rounded-lg flex flex-col justify-center">
                 <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{metric.label}</div>
-                <div className="text-2xl font-mono" style={{ color: metric.color }}>{metric.value}</div>
+                <div className="text-sm font-mono truncate" style={{ color: metric.color }}>{metric.value}</div>
               </div>
             ))}
           </div>
@@ -117,7 +147,7 @@ export default function GuestProfilePage() {
                   <button className="text-xs text-[#d8aa55] hover:underline">Edit</button>
                 </div>
                 <p className="text-sm text-gray-300 leading-relaxed bg-[#111] p-3 rounded border border-[#222]">
-                  {guest.notes}
+                  {guest.notes || "No notes on profile."}
                 </p>
               </div>
 

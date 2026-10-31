@@ -41,26 +41,48 @@ export function AddStaffModal({
   // Try to load roles/departments from Supabase on mount
   useEffect(() => {
     if (!isOpen) return;
-    if (!supabase || !orgId) {
-      // No DB available — use demo data (sets empty arrays, so demo data fallback kicks in)
-      setDbDepartments([]);
-      setDbRoles([]);
-      return;
-    }
+
     (async () => {
+      if (!supabase || !orgId) {
+        // No DB available — leave demo-data fallback in place.
+        return;
+      }
       setFetchingData(true);
       try {
         // Try roles table first, then venue_roles
         const [deptRes, roleRes] = await Promise.all([
-          (supabase as any).from("departments").select("id, name, description, headcount").eq("org_id", orgId),
-          (supabase as any).from("roles").select("id, title, department, description").eq("org_id", orgId),
+          (supabase as any)
+            .from("departments")
+            .select("id, name, description, display_name")
+            .eq("organization_id", orgId)
+            .limit(50),
+          (supabase as any)
+            .from("roles")
+            .select("id, key, label, description")
+            .limit(100),
         ]);
 
         if (!deptRes.error && deptRes.data?.length > 0) {
-          setDbDepartments(deptRes.data);
+          setDbDepartments(
+            deptRes.data.map((d: any) => ({
+              id: d.id,
+              name: d.display_name || d.name,
+              description: d.description || "",
+              headcount: 0,
+            }))
+          );
         }
         if (!roleRes.error && roleRes.data?.length > 0) {
-          setDbRoles(roleRes.data);
+          setDbRoles(
+            roleRes.data
+              .filter((r: any) => !!r.label || !!r.key)
+              .map((r: any) => ({
+                id: r.id,
+                title: r.label || r.key,
+                department: r.department || "",
+                description: r.description || "",
+              }))
+          );
         }
       } catch {
         // Silently fall through to demo data

@@ -18,24 +18,27 @@ export type VenuePickerVenue = {
 
 type Props = {
   venue: VenuePickerVenue;
+  locked?: boolean;
 };
 
-export function VenuePickerCard({ venue }: Props) {
+export function VenuePickerCard({ venue, locked = false }: Props) {
   const isLive = venue.status === "LIVE";
 
-  return (
+  const card = (
     <article
-      className="group relative isolate flex flex-col min-w-0 overflow-hidden rounded-2xl border bg-[#0a0b0d] shadow-2xl transition-transform duration-500 hover:-translate-y-1.5"
+      className={`group relative isolate flex flex-col min-w-0 overflow-hidden rounded-2xl border bg-[#0a0b0d] shadow-2xl transition-transform duration-500 ${
+        locked ? "opacity-45 grayscale-[0.4]" : "hover:-translate-y-1.5"
+      }`}
+      aria-disabled={locked}
       style={{
         borderColor: `${venue.accent}26`,
-        boxShadow: `0 30px 80px rgba(0,0,0,0.65), 0 0 40px ${venue.accent}0c`,
+        boxShadow: locked ? "none" : `0 30px 80px rgba(0,0,0,0.65), 0 0 40px ${venue.accent}0c`,
       }}
     >
       {/* ── Hero: clean dark accent panel with single venue logo medallion ── */}
       <div
-        className="relative w-full overflow-hidden flex items-center justify-center"
+        className="relative w-full overflow-hidden flex items-center justify-center aspect-[16/9] sm:aspect-[16/10]"
         style={{
-          aspectRatio: "16/10",
           background: `radial-gradient(ellipse 78% 72% at 50% 46%, ${venue.accent}1c 0%, ${venue.accent}0c 30%, #0d0f12 60%, #0a0b0d 100%)`,
         }}
       >
@@ -51,13 +54,13 @@ export function VenuePickerCard({ venue }: Props) {
           <img
             src={venue.backgroundImage}
             alt={`${venue.displayName} logo`}
-            className="relative z-10 h-[120px] w-[120px] rounded-full object-cover drop-shadow-[0_16px_38px_rgba(0,0,0,0.6)]"
+            className="relative z-10 h-24 w-24 sm:h-[120px] sm:w-[120px] rounded-full object-cover drop-shadow-[0_16px_38px_rgba(0,0,0,0.6)]"
             style={{ border: `2px solid ${venue.accent}`, boxShadow: `0 0 34px ${venue.accent}55, inset 0 0 0 4px #0a0b0d` }}
             draggable={false}
           />
         ) : (
           <div
-            className="relative z-10 flex h-[120px] w-[120px] items-center justify-center rounded-full text-4xl font-bold"
+            className="relative z-10 flex h-24 w-24 sm:h-[120px] sm:w-[120px] items-center justify-center rounded-full text-3xl sm:text-4xl font-bold"
             style={{ border: `2px solid ${venue.accent}`, color: venue.accent, background: "#0a0b0d", boxShadow: `0 0 34px ${venue.accent}55` }}
           >
             {venue.displayName.charAt(0)}
@@ -81,13 +84,24 @@ export function VenuePickerCard({ venue }: Props) {
           </div>
 
           <span className="rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-white/60 backdrop-blur-sm">
-            Command Ready
+            {locked ? "Restricted" : "Command Ready"}
           </span>
         </div>
+
+        {locked && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/55 backdrop-blur-[2px]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/[0.06] text-lg">
+              🔒
+            </span>
+            <span className="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.18em] text-red-300">
+              No access
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── Body ── */}
-      <div className="flex flex-col gap-4 p-5 pt-4">
+      <div className="flex flex-col gap-3.5 sm:gap-4 p-4 pt-3.5 sm:p-5 sm:pt-4">
         {/* Venue name (theme color) */}
         <h2
           className="text-[clamp(22px,2.4vw,30px)] font-bold tracking-[-0.01em] leading-none"
@@ -109,33 +123,50 @@ export function VenuePickerCard({ venue }: Props) {
         </div>
 
         {/* ── Enter venue button ── */}
-        <Link
-          href={isLive ? `/v/${venue.slug}/login` : "#"}
-          aria-disabled={!isLive}
-          tabIndex={isLive ? 0 : -1}
-          className="relative flex items-center justify-center gap-2.5 w-full min-h-[56px] rounded-xl border text-sm font-semibold tracking-wide transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b0d] overflow-hidden"
-          style={{
-            borderColor: `${venue.accent}70`,
-            color: venue.accent,
-            background: `linear-gradient(180deg, ${venue.accent}1a, ${venue.accent}06)`,
-            boxShadow: `inset 0 1px 0 ${venue.accent}30`,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.boxShadow = `inset 0 1px 0 ${venue.accent}40, 0 0 24px ${venue.accent}22`;
-            e.currentTarget.style.borderColor = `${venue.accent}99`;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.boxShadow = `inset 0 1px 0 ${venue.accent}30`;
-            e.currentTarget.style.borderColor = `${venue.accent}70`;
-          }}
-        >
-          {isLive ? "Enter venue" : "Currently closed"}
-          {isLive && (
-            <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          )}
-        </Link>
+        {locked ? (
+          <div
+            className="relative flex w-full min-h-[56px] items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-sm font-semibold tracking-wide text-gray-500 cursor-not-allowed select-none"
+            aria-disabled="true"
+          >
+            No access
+          </div>
+        ) : (
+          <Link
+            href={isLive ? `/v/${venue.slug}` : "#"}
+            aria-disabled={!isLive}
+            tabIndex={isLive ? 0 : -1}
+            className="relative flex items-center justify-center gap-2.5 w-full min-h-[56px] rounded-xl border text-sm font-semibold tracking-wide transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0b0d] overflow-hidden"
+            style={{
+              borderColor: `${venue.accent}70`,
+              color: venue.accent,
+              background: `linear-gradient(180deg, ${venue.accent}1a, ${venue.accent}06)`,
+              boxShadow: `inset 0 1px 0 ${venue.accent}30`,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.boxShadow = `inset 0 1px 0 ${venue.accent}40, 0 0 24px ${venue.accent}22`;
+              e.currentTarget.style.borderColor = `${venue.accent}99`;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.boxShadow = `inset 0 1px 0 ${venue.accent}30`;
+              e.currentTarget.style.borderColor = `${venue.accent}70`;
+            }}
+          >
+            {isLive ? "Enter venue" : "Currently closed"}
+            {isLive && (
+              <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            )}
+          </Link>
+        )}
       </div>
     </article>
+  );
+
+  return locked ? (
+    <div className="pointer-events-none select-none" role="note" aria-label={`${venue.displayName} (no access)`}>
+      {card}
+    </div>
+  ) : (
+    card
   );
 }
 
@@ -152,10 +183,10 @@ function Stat({
     <div
       className={`px-2 py-3.5 text-center ${bordered ? "border-x border-white/8" : ""}`}
     >
-      <p className="text-[9px] uppercase tracking-[0.14em] text-gray-500 font-medium">
+      <p className="text-[10px] uppercase tracking-[0.12em] text-gray-500 font-medium">
         {label}
       </p>
-      <p className="mt-1 text-lg font-semibold text-white tabular-nums leading-none">
+      <p className="mt-1 text-base sm:text-lg font-semibold text-white tabular-nums leading-none">
         {value}
       </p>
     </div>

@@ -1,0 +1,2 @@
+-- Retired unsafe development override. Intentionally no SQL.
+-- Fresh installs retain tenant policies; security_recovery repairs already-applied overrides.

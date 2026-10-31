@@ -89,11 +89,7 @@ export function BookPageClient({
 
   // Load available slots when date changes
   useEffect(() => {
-    if (!selectedCalendar || !date) {
-      setSlots([]);
-      setTime(null);
-      return;
-    }
+    if (!selectedCalendar || !date) return;
 
     let cancelled = false;
 
@@ -101,9 +97,10 @@ export function BookPageClient({
       const cal = selectedCalendar;
       if (!cal) return;
 
+      setSlots([]);
+      setTime(null);
       setSlotsLoading(true);
       setSlotsError(null);
-      setTime(null);
 
       try {
         const params = new URLSearchParams({
